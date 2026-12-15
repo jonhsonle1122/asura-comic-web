@@ -136,7 +136,7 @@ export default function AdminCrawlPage() {
                 {r.coverUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={r.coverUrl}
+                    src={`/api/img?url=${encodeURIComponent(r.coverUrl)}`}
                     alt={r.title}
                     loading="lazy"
                     referrerPolicy="no-referrer"

@@ -13,7 +13,7 @@ export default function Cover({
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={coverUrl}
+        src={coverUrl.includes("uploads.mangadex.org") ? `/api/img?url=${encodeURIComponent(coverUrl)}` : coverUrl}
         alt={title}
         loading="lazy"
         referrerPolicy="no-referrer"
