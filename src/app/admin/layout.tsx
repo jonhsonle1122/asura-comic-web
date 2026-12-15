@@ -1,0 +1,70 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+import { useStore } from "@/lib/store";
+
+const MENU = [
+  { href: "/admin", label: "📊 Dashboard" },
+  { href: "/admin/pending", label: "✅ Duyệt truyện" },
+  { href: "/admin/comics", label: "📚 Quản lý truyện" },
+  { href: "/admin/chapters", label: "📖 Quản lý chương" },
+  { href: "/admin/authors", label: "✍️ Tác giả" },
+  { href: "/admin/categories", label: "🏷️ Thể loại" },
+  { href: "/admin/users", label: "👥 Người dùng" },
+  { href: "/admin/crawl", label: "🕷️ Tool cào truyện" },
+  { href: "/admin/mail", label: "✉️ Gửi mail" },
+  { href: "/admin/revenue", label: "💰 Doanh thu" },
+];
+
+export default function AdminLayout({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { state } = useStore();
+  if (pathname === "/admin/login") return <>{children}</>;
+  const pendingCount = state.comics.filter((c) => c.status === "pending").length;
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
+      <aside className="h-fit rounded-2xl border border-purple-500/25 bg-[#17122b] p-3">
+        <div className="px-2 pb-2">
+          <div className="font-black">Khu quản trị</div>
+          <div className="text-xs text-purple-200/50">
+            Admin demo — dữ liệu {state.source === "supabase" ? "Supabase" : "seed mẫu"},
+            thao tác lưu trong phiên/trình duyệt
+          </div>
+        </div>
+        <nav className="space-y-1">
+          {MENU.map((m) => (
+            <Link
+              key={m.href}
+              href={m.href}
+              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm ${
+                pathname === m.href ? "bg-purple-600 font-semibold" : "hover:bg-purple-600/25"
+              }`}
+            >
+              {m.label}
+              {m.href === "/admin/pending" && pendingCount > 0 && (
+                <span className="rounded-full bg-amber-400 px-2 text-xs font-bold text-black">
+                  {pendingCount}
+                </span>
+              )}
+            </Link>
+          ))}
+        </nav>
+        <button
+          className="mt-3 w-full rounded-lg bg-red-600/25 px-3 py-2 text-sm hover:bg-red-600/50"
+          onClick={async () => {
+            await fetch("/api/admin/login", { method: "DELETE" });
+            router.push("/");
+            router.refresh();
+          }}
+        >
+          Đăng xuất admin
+        </button>
+      </aside>
+      <section className="min-w-0">{children}</section>
+    </div>
+  );
+}

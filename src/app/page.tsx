@@ -1,0 +1,124 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { useStore } from "@/lib/store";
+import ComicCard from "@/components/ComicCard";
+import Cover from "@/components/Cover";
+
+export default function HomePage() {
+  const { state } = useStore();
+  const [tab, setTab] = useState<"week" | "month" | "all">("week");
+
+  const published = useMemo(
+    () => state.comics.filter((c) => c.status === "ongoing" || c.status === "completed"),
+    [state.comics],
+  );
+  const trending = [...published].sort((a, b) => b.views - a.views).slice(0, 6);
+  const latest = [...published].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 12);
+  const popular = [...published]
+    .sort((a, b) => (tab === "all" ? b.views - a.views : b.rating * b.ratingCount - a.rating * a.ratingCount))
+    .slice(0, 5);
+  const continueReading = Object.entries(state.history)
+    .map(([comicId, chapter]) => ({ comic: published.find((c) => c.id === comicId), chapter }))
+    .filter((x) => x.comic);
+
+  return (
+    <div className="space-y-10">
+      <section className="rounded-2xl bg-gradient-to-r from-purple-800 via-purple-700 to-indigo-800 p-6">
+        <h1 className="text-2xl font-black">Đọc truyện tranh mỗi ngày</h1>
+        <p className="mt-1 text-purple-100/80">
+          {published.length} truyện đang phát hành · cập nhật chương mới 19:00 hằng ngày ·
+          nguồn dữ liệu: {state.source === "supabase" ? "Supabase" : "seed mẫu (chưa cấu hình Supabase)"}
+        </p>
+        <div className="no-scrollbar mt-5 flex gap-3 overflow-x-auto pb-1">
+          {trending.map((c) => (
+            <Link key={c.id} href={`/comic/${c.slug}`} className="w-28 shrink-0">
+              <Cover title={c.title} hue={c.hue} />
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {continueReading.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-xl font-bold">Đọc tiếp</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {continueReading.map(({ comic, chapter }) => (
+              <Link
+                key={comic!.id}
+                href={`/read/${comic!.slug}/${chapter}`}
+                className="flex items-center gap-3 rounded-xl border border-purple-500/25 bg-[#17122b] p-3 hover:border-purple-400"
+              >
+                <div className="w-12 shrink-0"><Cover title={comic!.title} hue={comic!.hue} /></div>
+                <div>
+                  <div className="font-semibold">{comic!.title}</div>
+                  <div className="text-sm text-purple-300">Đọc tiếp chương {chapter} →</div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <h2 className="mb-3 text-xl font-bold">🔥 Trending Today</h2>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          {trending.map((c) => <ComicCard key={c.id} comic={c} />)}
+        </div>
+      </section>
+
+      <div className="grid gap-8 lg:grid-cols-[1fr_300px]">
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-xl font-bold">Latest Updates</h2>
+            <Link href="/comics" className="text-sm text-purple-300 hover:underline">Xem tất cả →</Link>
+          </div>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+            {latest.map((c) => <ComicCard key={c.id} comic={c} />)}
+          </div>
+        </section>
+
+        <aside className="rounded-2xl border border-purple-500/25 bg-[#17122b] p-4">
+          <h2 className="font-bold">Popular</h2>
+          <div className="mt-2 flex gap-1">
+            {([["week", "Tuần"], ["month", "Tháng"], ["all", "Toàn thời gian"]] as const).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => setTab(k)}
+                className={`rounded-lg px-2.5 py-1 text-xs ${tab === k ? "bg-purple-600" : "bg-purple-600/20"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <ol className="mt-3 space-y-3">
+            {popular.map((c, i) => (
+              <li key={c.id}>
+                <Link href={`/comic/${c.slug}`} className="flex items-center gap-3 hover:text-purple-300">
+                  <span className="w-5 text-center font-black text-purple-400">{i + 1}</span>
+                  <span className="w-10 shrink-0"><Cover title={c.title} hue={c.hue} /></span>
+                  <span>
+                    <span className="block text-sm font-semibold leading-snug">{c.title}</span>
+                    <span className="text-xs text-amber-300">★ {c.rating.toFixed(1)}</span>
+                    <span className="text-xs text-purple-200/50"> · {c.views.toLocaleString("vi-VN")} lượt đọc</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+          <h3 className="mt-6 font-bold">Thông báo mới</h3>
+          <ul className="mt-2 space-y-2 text-sm">
+            {state.announcements.slice(0, 3).map((a) => (
+              <li key={a.id}>
+                <Link href="/announcements" className="text-purple-200/80 hover:text-purple-300">
+                  • {a.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
+    </div>
+  );
+}

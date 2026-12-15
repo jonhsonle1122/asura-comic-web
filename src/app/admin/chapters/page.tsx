@@ -1,0 +1,124 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { syncSupabase, uid, useStore } from "@/lib/store";
+import { AdminTitle, Panel, btnCls, btnDanger, btnGhost, inputCls } from "@/components/admin-ui";
+import type { Chapter } from "@/lib/types";
+
+export default function AdminChaptersPage() {
+  const { state, setState, toast } = useStore();
+  const [comicId, setComicId] = useState(state.comics[0]?.id ?? "");
+  const [form, setForm] = useState({ title: "", isPremium: false, pageCount: 7 });
+
+  const comic = state.comics.find((c) => c.id === comicId);
+  const chapters = useMemo(
+    () => state.chapters.filter((c) => c.comicId === comicId).sort((a, b) => b.number - a.number),
+    [state.chapters, comicId],
+  );
+  const nextNumber = chapters.reduce((m, c) => Math.max(m, c.number), 0) + 1;
+
+  const addChapter = () => {
+    if (!comic) return;
+    const chapter: Chapter = {
+      id: uid("ch"), comicId: comic.id, number: nextNumber,
+      title: form.title.trim() || `Chương ${nextNumber}`,
+      isPremium: form.isPremium, views: 0,
+      createdAt: new Date().toISOString().slice(0, 10),
+      pageCount: form.pageCount,
+    };
+    setState((s) => ({
+      ...s,
+      chapters: [...s.chapters, chapter],
+      comics: s.comics.map((c) =>
+        c.id === comic.id ? { ...c, updatedAt: chapter.createdAt } : c,
+      ),
+    }));
+    toast(`Đã thêm chương ${nextNumber} cho “${comic.title}” — đọc được ngay phía người dùng`);
+    setForm({ title: "", isPremium: false, pageCount: 7 });
+    syncSupabase((sb) => sb.from("chapters").insert({
+      id: chapter.id, comic_id: comic.id, number: chapter.number,
+      title: chapter.title, is_premium: chapter.isPremium, page_count: chapter.pageCount,
+    }));
+  };
+
+  return (
+    <div className="space-y-5">
+      <AdminTitle sub="Thêm chương mới (kể cả khóa Premium), sửa hoặc xóa chương.">
+        Quản lý chương
+      </AdminTitle>
+
+      <Panel>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm">Truyện
+            <select className={`${inputCls} mt-1 w-full`} value={comicId}
+              onChange={(e) => setComicId(e.target.value)}>
+              {state.comics.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+            </select>
+          </label>
+          <label className="text-sm">Tiêu đề chương {nextNumber} (để trống = mặc định)
+            <input className={`${inputCls} mt-1 w-full`} value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder={`Chương ${nextNumber}`} />
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.isPremium}
+              onChange={(e) => setForm({ ...form, isPremium: e.target.checked })} />
+            Khóa Premium chương này
+          </label>
+          <label className="text-sm">Số trang mẫu
+            <input type="number" min={1} max={50} className={`${inputCls} ml-2 w-24`}
+              value={form.pageCount}
+              onChange={(e) => setForm({ ...form, pageCount: Number(e.target.value) })} />
+          </label>
+        </div>
+        <button className={`${btnCls} mt-3`} onClick={addChapter}>
+          Thêm chương {nextNumber}
+        </button>
+        <p className="mt-2 text-xs text-purple-200/50">
+          Bản thật: upload ảnh từng trang vào Supabase Storage, lưu URL vào bảng chapter_pages.
+          Bản demo dùng panel mẫu tự vẽ.
+        </p>
+      </Panel>
+
+      <Panel>
+        <h2 className="mb-3 font-bold">
+          {comic?.title} — {chapters.length} chương
+        </h2>
+        <ul className="divide-y divide-purple-500/15">
+          {chapters.map((ch) => (
+            <li key={ch.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+              <span className="font-semibold">Chương {ch.number}</span>
+              <span className="text-purple-200/60">{ch.title}</span>
+              {ch.isPremium && (
+                <span className="rounded bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-black">PREMIUM</span>
+              )}
+              <span className="text-purple-200/50">
+                {ch.views.toLocaleString("vi-VN")} lượt đọc · {ch.createdAt}
+              </span>
+              <span className="ml-auto flex gap-1.5">
+                <button className={btnGhost} onClick={() => {
+                  setState((s) => ({
+                    ...s,
+                    chapters: s.chapters.map((x) =>
+                      x.id === ch.id ? { ...x, isPremium: !x.isPremium } : x,
+                    ),
+                  }));
+                  toast(ch.isPremium ? `Đã mở khóa chương ${ch.number}` : `Đã khóa Premium chương ${ch.number}`);
+                }}>
+                  {ch.isPremium ? "Mở khóa" : "Khóa Premium"}
+                </button>
+                <button className={btnDanger} onClick={() => {
+                  if (!confirm(`Xóa chương ${ch.number}?`)) return;
+                  setState((s) => ({ ...s, chapters: s.chapters.filter((x) => x.id !== ch.id) }));
+                  toast(`Đã xóa chương ${ch.number}`);
+                  syncSupabase((sb) => sb.from("chapters").delete().eq("id", ch.id));
+                }}>Xóa</button>
+              </span>
+            </li>
+          ))}
+          {chapters.length === 0 && <li className="py-4 text-purple-200/60">Truyện chưa có chương nào.</li>}
+        </ul>
+      </Panel>
+    </div>
+  );
+}
