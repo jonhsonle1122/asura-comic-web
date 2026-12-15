@@ -29,6 +29,30 @@ export default function ReaderPage({
   const chapter = comic
     ? state.chapters.find((c) => c.comicId === comic.id && c.number === chapterNumber)
     : undefined;
+  // Chương cào từ MangaDex: sourceUrl = 'mangadex:{chapterId}', ảnh lấy tươi khi đọc
+  const mangadexChapterId = chapter?.sourceUrl?.startsWith("mangadex:")
+    ? chapter.sourceUrl.slice("mangadex:".length)
+    : null;
+  const [realPages, setRealPages] = useState<string[] | null>(null);
+  const [pagesError, setPagesError] = useState<string | null>(null);
+  const [pagesRetry, setPagesRetry] = useState(0);
+
+  useEffect(() => {
+    if (!mangadexChapterId) return;
+    let cancelled = false;
+    setRealPages(null);
+    setPagesError(null);
+    fetch(`/api/chapter-pages?chapterId=${encodeURIComponent(mangadexChapterId)}`)
+      .then(async (res) => {
+        const j = await res.json();
+        if (!res.ok) throw new Error(j.error ?? `Lỗi ${res.status}`);
+        if (!cancelled) setRealPages(j.pages as string[]);
+      })
+      .catch((e) => {
+        if (!cancelled) setPagesError(e instanceof Error ? e.message : "Lỗi tải ảnh chương");
+      });
+    return () => { cancelled = true; };
+  }, [mangadexChapterId, pagesRetry]);
   const chapterKey = `${slug}:${chapterNumber}`;
   const locked = Boolean(chapter?.isPremium) && !state.unlocked.includes(chapterKey);
 
@@ -205,7 +229,35 @@ export default function ReaderPage({
             className={`mx-auto flex ${widthCls} cursor-pointer flex-col ${gapCls} px-2 py-4`}
             onClick={() => setShowControls((v) => !v)}
           >
-            {panelLines.map((lines, i) => (
+            {mangadexChapterId ? (
+              pagesError ? (
+                <div className="py-20 text-center">
+                  <p className="text-purple-200/80">Không tải được ảnh chương: {pagesError}</p>
+                  <button
+                    className="mt-4 rounded-lg bg-purple-600 px-5 py-2.5 font-semibold hover:bg-purple-500"
+                    onClick={(e) => { e.stopPropagation(); setPagesRetry((n) => n + 1); }}
+                  >
+                    Thử lại
+                  </button>
+                </div>
+              ) : !realPages ? (
+                <p className="py-20 text-center text-purple-200/70">
+                  Đang tải {chapter.pageCount} trang ảnh từ MangaDex…
+                </p>
+              ) : (
+                realPages.map((src, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={src}
+                    src={src}
+                    alt={`${comic.title} chương ${chapterNumber} trang ${i + 1}`}
+                    loading={i < 3 ? "eager" : "lazy"}
+                    referrerPolicy="no-referrer"
+                    className="w-full rounded-md"
+                  />
+                ))
+              )
+            ) : panelLines.map((lines, i) => (
               <div
                 key={i}
                 className="relative flex aspect-[4/5] flex-col items-center justify-center overflow-hidden rounded-md p-6 text-center"

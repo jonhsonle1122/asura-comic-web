@@ -1,9 +1,26 @@
 "use client";
 
-/** Bìa truyện tự vẽ bằng gradient + chữ — không dùng ảnh bìa thật của trang nào. */
+/**
+ * Bìa truyện: có coverUrl thật (vd cào từ MangaDex) thì hiện ảnh thật,
+ * không có thì bìa tự vẽ gradient + chữ như cũ.
+ * Dùng thẻ img thường + referrerPolicy no-referrer để tránh cấu hình
+ * remotePatterns và tránh bị CDN chặn hotlink theo referrer.
+ */
 export default function Cover({
-  title, hue, className = "",
-}: { title: string; hue: number; className?: string }) {
+  title, hue, coverUrl, className = "",
+}: { title: string; hue: number; coverUrl?: string; className?: string }) {
+  if (coverUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={coverUrl}
+        alt={title}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        className={`aspect-[3/4] w-full rounded-lg object-cover ${className}`}
+      />
+    );
+  }
   const initials = title.split(" ").slice(0, 2).map((w) => w[0]).join("");
   return (
     <div

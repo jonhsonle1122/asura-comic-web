@@ -71,7 +71,7 @@ export default function ComicDetailPage({
   return (
     <div className="grid gap-8 md:grid-cols-[240px_1fr]">
       <div>
-        <Cover title={comic.title} hue={comic.hue} />
+        <Cover title={comic.title} hue={comic.hue} coverUrl={comic.coverUrl} />
         <button
           className={`mt-3 w-full rounded-lg py-2.5 font-semibold ${
             bookmarked ? "bg-purple-800" : "bg-purple-600 hover:bg-purple-500"

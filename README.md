@@ -47,8 +47,8 @@ Khu quản trị: vào `/admin`, mật khẩu mặc định chạy thử là `ad
   Premium), khóa/mở, xóa — chương mới đọc được ngay phía người dùng
 - Quản lý tác giả, thể loại (CRUD; thể loại mới hiện ngay ở menu + bộ lọc)
 - Quản lý người dùng: đổi vai trò độc giả/tác giả/admin, khóa/mở khóa
-- Tool cào truyện mô phỏng: chọn nguồn + truyện đích, chạy log từng dòng,
-  thêm thật 2 chương mới (chống trùng theo số chương)
+- Tool cào truyện thật từ **MangaDex API**: tìm truyện có bản dịch tiếng Việt,
+  cào metadata + bìa thật + tối đa 50 chương/lần vào Supabase (xem mục dưới)
 - Gửi mail mô phỏng: chọn nhóm nhận, log gửi, lịch sử mail
 - Doanh thu/thanh toán: tổng mở khóa, chia 70/30 (**đề xuất**, cần chốt),
   duyệt/từ chối yêu cầu rút tiền, bảng giao dịch
@@ -78,6 +78,41 @@ Khu quản trị: vào `/admin`, mật khẩu mặc định chạy thử là `ad
 
 > Lưu ý bảo mật: anon key chỉ an toàn khi RLS đã bật đúng như `schema.sql`.
 > Không bao giờ đưa `service_role` key vào biến `NEXT_PUBLIC_*` hay commit lên git.
+
+## Tool cào truyện từ MangaDex
+
+Trang `/admin/crawl`: nhập từ khóa → **Tìm trên MangaDex** (chỉ hiện truyện có
+bản dịch tiếng Việt do cộng đồng đóng góp) → **Cào truyện này**. Server gọi
+MangaDex API v5 (`https://api.mangadex.org`), lấy metadata, bìa thật, tác giả,
+thể loại và danh sách chapter tiếng Việt, rồi ghi vào Supabase bằng
+**service role key** (bỏ qua RLS). Lịch sử mỗi lần cào nằm ở bảng `crawl_jobs`.
+
+**Bắt buộc thêm biến môi trường `SUPABASE_SERVICE_ROLE_KEY`:**
+
+1. Supabase Dashboard → project của web → **Settings → API Keys** → copy khóa
+   **`service_role`** (khóa bí mật, không phải anon/publishable).
+2. Vercel → project → **Settings → Environment Variables** → thêm
+   `SUPABASE_SERVICE_ROLE_KEY` = khóa vừa copy (Production/Preview/Development).
+3. **Redeploy** để áp dụng. Chạy local thì thêm vào `.env.local`.
+
+> ⚠️ Service role key bỏ qua toàn bộ RLS. Chỉ để phía server (API route đã kiểm
+> tra cookie admin), tuyệt đối không đặt tên `NEXT_PUBLIC_*`, không commit lên git,
+> không gửi cho ai. Lộ key thì vào Supabase reset ngay.
+
+**Cách hoạt động / giới hạn:**
+
+- Mỗi lần cào tối đa **50 chương đầu tiên** (chọn 10/20/30/50 ở trang admin) để
+  tránh timeout Vercel; gọi MangaDex tuần tự, nghỉ ~250ms giữa các request.
+- Bỏ qua chapter lẻ (10.5), chapter không có ảnh, chapter link ngoài; trùng số
+  chương thì giữ bản dịch mới nhất. Cào lại cùng truyện: chương đã có được bỏ qua
+  (chống trùng theo id), metadata/bìa được cập nhật.
+- **URL ảnh MangaDex (at-home) hết hạn sau ~15 phút** nên DB chỉ lưu
+  `chapters.source_url = 'mangadex:{chapterId}'`; trang đọc gọi
+  `GET /api/chapter-pages?chapterId=...` để lấy URL ảnh tươi mỗi lần đọc
+  (cache 5 phút). Bìa truyện thì lưu URL cố định `uploads.mangadex.org/covers/...`.
+- Bản dịch trên MangaDex do cộng đồng đóng góp, chất lượng/tiến độ tùy nhóm dịch;
+  truyện nổi tiếng chưa chắc có bản tiếng Việt đầy đủ. Chỉ cào nội dung có quyền
+  sử dụng — vận hành công khai cần cân nhắc bản quyền.
 
 ## Deploy lên Vercel
 
@@ -123,7 +158,7 @@ supabase/
 - Upload ảnh bìa/trang chương vào Supabase Storage (`cover_url`, `chapter_pages.image_url`).
 - Thanh toán thật qua cổng có webhook (chống cộng trùng bằng `payments.gateway_ref`),
   chốt tỉ lệ chia doanh thu (hiện ghi 70/30 là đề xuất).
-- Tool cào thật chạy nền theo lịch (cron/queue) + duyệt chương cào về;
-  chỉ cào nội dung có quyền sử dụng.
+- Tool cào MangaDex đã có (thủ công, tối đa 50 chương đầu/lần); còn thiếu:
+  cào tiếp các chương sau 50, chạy nền theo lịch (cron/queue) tự cập nhật chương mới.
 - Gửi mail thật qua Resend/SMTP; chat cộng đồng realtime qua Supabase Realtime
   (bảng `chat_messages` đã có sẵn trong schema).

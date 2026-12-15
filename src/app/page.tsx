@@ -34,7 +34,7 @@ export default function HomePage() {
         <div className="no-scrollbar mt-5 flex gap-3 overflow-x-auto pb-1">
           {trending.map((c) => (
             <Link key={c.id} href={`/comic/${c.slug}`} className="w-28 shrink-0">
-              <Cover title={c.title} hue={c.hue} />
+              <Cover title={c.title} hue={c.hue} coverUrl={c.coverUrl} />
             </Link>
           ))}
         </div>
@@ -50,7 +50,7 @@ export default function HomePage() {
                 href={`/read/${comic!.slug}/${chapter}`}
                 className="flex items-center gap-3 rounded-xl border border-purple-500/25 bg-[#17122b] p-3 hover:border-purple-400"
               >
-                <div className="w-12 shrink-0"><Cover title={comic!.title} hue={comic!.hue} /></div>
+                <div className="w-12 shrink-0"><Cover title={comic!.title} hue={comic!.hue} coverUrl={comic!.coverUrl} /></div>
                 <div>
                   <div className="font-semibold">{comic!.title}</div>
                   <div className="text-sm text-purple-300">Đọc tiếp chương {chapter} →</div>
@@ -97,7 +97,7 @@ export default function HomePage() {
               <li key={c.id}>
                 <Link href={`/comic/${c.slug}`} className="flex items-center gap-3 hover:text-purple-300">
                   <span className="w-5 text-center font-black text-purple-400">{i + 1}</span>
-                  <span className="w-10 shrink-0"><Cover title={c.title} hue={c.hue} /></span>
+                  <span className="w-10 shrink-0"><Cover title={c.title} hue={c.hue} coverUrl={c.coverUrl} /></span>
                   <span>
                     <span className="block text-sm font-semibold leading-snug">{c.title}</span>
                     <span className="text-xs text-amber-300">★ {c.rating.toFixed(1)}</span>

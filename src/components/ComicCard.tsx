@@ -11,7 +11,7 @@ export default function ComicCard({ comic }: { comic: Comic }) {
   const latest = chapters.reduce((m, c) => Math.max(m, c.number), 0);
   return (
     <Link href={`/comic/${comic.slug}`} className="group block">
-      <Cover title={comic.title} hue={comic.hue} className="transition group-hover:scale-[1.03]" />
+      <Cover title={comic.title} hue={comic.hue} coverUrl={comic.coverUrl} className="transition group-hover:scale-[1.03]" />
       <div className="mt-2 line-clamp-2 text-sm font-semibold group-hover:text-purple-300">
         {comic.title}
       </div>

@@ -63,7 +63,7 @@ export default function AdminDashboard() {
           <ul className="space-y-2">
             {pending.map((c) => (
               <li key={c.id} className="flex items-center gap-3">
-                <span className="w-10 shrink-0"><Cover title={c.title} hue={c.hue} /></span>
+                <span className="w-10 shrink-0"><Cover title={c.title} hue={c.hue} coverUrl={c.coverUrl} /></span>
                 <span>
                   <span className="block font-semibold">{c.title}</span>
                   <span className="text-xs text-purple-200/50">

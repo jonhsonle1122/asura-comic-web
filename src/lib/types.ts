@@ -21,6 +21,7 @@ export interface Chapter {
   views: number;
   createdAt: string; // ISO date
   pageCount: number;
+  sourceUrl?: string; // 'mangadex:{chapterId}' nếu chương cào từ MangaDex
 }
 
 export interface Comic {
@@ -35,6 +36,7 @@ export interface Comic {
   ratingCount: number;
   views: number;
   hue: number; // màu bìa tự vẽ (gradient)
+  coverUrl?: string; // bìa thật (vd MangaDex) — có thì ưu tiên hiển thị
   updatedAt: string;
   submittedBy?: string;
 }

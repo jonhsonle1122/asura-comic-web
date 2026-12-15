@@ -132,6 +132,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             status: (r.status as Comic["status"]) ?? "ongoing",
             rating: Number(r.rating ?? 0), ratingCount: Number(r.rating_count ?? 0),
             views: Number(r.views ?? 0), hue: Number(r.hue ?? 262),
+            coverUrl: (r.cover_url as string) ?? undefined,
             updatedAt: String(r.updated_at ?? "").slice(0, 10),
             submittedBy: (r.submitted_by as string) ?? undefined,
           })),
@@ -141,6 +142,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             isPremium: Boolean(r.is_premium), views: Number(r.views ?? 0),
             createdAt: String(r.created_at ?? "").slice(0, 10),
             pageCount: Number(r.page_count ?? 7),
+            sourceUrl: (r.source_url as string) ?? undefined,
           })),
           categories: categories.data?.length
             ? categories.data.map((r: Record<string, unknown>) => ({

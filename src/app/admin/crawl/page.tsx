@@ -1,105 +1,200 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { uid, useStore } from "@/lib/store";
-import { AdminTitle, Panel, btnCls, inputCls } from "@/components/admin-ui";
-import type { Chapter } from "@/lib/types";
+import Link from "next/link";
+import { useState } from "react";
+import { AdminTitle, Panel, btnCls, btnGhost, inputCls } from "@/components/admin-ui";
 
-const SOURCES = [
-  { id: "src-otruyen", name: "Nguồn mẫu A (API truyện tranh)" },
-  { id: "src-rss", name: "Nguồn mẫu B (RSS chương mới)" },
-  { id: "src-manual", name: "Nguồn mẫu C (trang danh sách HTML)" },
-];
+interface SearchResult {
+  mangadexId: string;
+  title: string;
+  coverUrl: string | null;
+  status: string;
+  year: number | null;
+  description: string;
+}
+
+interface ImportResult {
+  comicSlug: string;
+  title: string;
+  chaptersAdded: number;
+  chaptersSkipped: number;
+  totalViChapters: number;
+  log: string[];
+}
 
 export default function AdminCrawlPage() {
-  const { state, setState, toast } = useStore();
-  const [source, setSource] = useState(SOURCES[0].id);
-  const [comicId, setComicId] = useState(state.comics[0]?.id ?? "");
+  const [keyword, setKeyword] = useState("");
+  const [maxChapters, setMaxChapters] = useState(50);
+  const [results, setResults] = useState<SearchResult[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [importingId, setImportingId] = useState<string | null>(null);
   const [log, setLog] = useState<string[]>([]);
-  const [running, setRunning] = useState(false);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [imported, setImported] = useState<ImportResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const run = () => {
-    const comic = state.comics.find((c) => c.id === comicId);
-    if (!comic || running) return;
-    const existing = state.chapters.filter((c) => c.comicId === comic.id);
-    const latest = existing.reduce((m, c) => Math.max(m, c.number), 0);
-    const sourceName = SOURCES.find((s) => s.id === source)?.name;
-    const lines = [
-      `[${new Date().toLocaleTimeString("vi-VN")}] Bắt đầu job cào từ ${sourceName}`,
-      `Truyện đích: “${comic.title}” — chương mới nhất hiện có: ${latest}`,
-      `Đang tải danh sách chương từ nguồn…`,
-      `Phát hiện chương ${latest + 1}, ${latest + 2} mới; chương ${latest} đã tồn tại → bỏ qua (chống trùng theo URL nguồn + số chương)`,
-      `Đang tải ảnh chương ${latest + 1} (7 trang)… OK`,
-      `Đang tải ảnh chương ${latest + 2} (7 trang)… OK`,
-      `Ghi vào hàng chờ duyệt nội bộ… xong`,
-      `✅ Hoàn tất: thêm 2 chương mới, bỏ qua 1 chương trùng, 0 lỗi`,
-    ];
-    setLog([]);
-    setRunning(true);
-    let i = 0;
-    timer.current = setInterval(() => {
-      setLog((l) => [...l, lines[i]]);
-      i++;
-      if (i >= lines.length) {
-        if (timer.current) clearInterval(timer.current);
-        setRunning(false);
-        const today = new Date().toISOString().slice(0, 10);
-        const newChapters: Chapter[] = [latest + 1, latest + 2].map((n) => ({
-          id: uid("ch"), comicId: comic.id, number: n, title: `Chương ${n}`,
-          isPremium: true, views: 0, createdAt: today, pageCount: 7,
-        }));
-        setState((s) => ({
-          ...s,
-          chapters: [...s.chapters, ...newChapters],
-          comics: s.comics.map((c) => (c.id === comic.id ? { ...c, updatedAt: today } : c)),
-        }));
-        toast(`Đã cào thêm 2 chương cho “${comic.title}”`);
-      }
-    }, 450);
+  const search = async () => {
+    const kw = keyword.trim();
+    if (!kw || searching) return;
+    setSearching(true);
+    setError(null);
+    setImported(null);
+    try {
+      const res = await fetch("/api/admin/crawl/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keyword: kw }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error ?? `Lỗi ${res.status}`);
+      setResults(j.results);
+      if (!j.results.length) setError("Không tìm thấy truyện nào có bản dịch tiếng Việt với từ khóa này.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Lỗi tìm kiếm");
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const importComic = async (r: SearchResult) => {
+    if (importingId) return;
+    setImportingId(r.mangadexId);
+    setError(null);
+    setImported(null);
+    setLog([`Đang cào “${r.title}” từ MangaDex… (tối đa ${maxChapters} chương, có thể mất ~30 giây)`]);
+    try {
+      const res = await fetch("/api/admin/crawl/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mangadexId: r.mangadexId, maxChapters }),
+      });
+      const j = await res.json();
+      if (Array.isArray(j.log)) setLog(j.log);
+      if (!res.ok) throw new Error(j.error ?? `Lỗi ${res.status}`);
+      setImported(j as ImportResult);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Lỗi cào truyện");
+    } finally {
+      setImportingId(null);
+    }
   };
 
   return (
     <div className="space-y-5">
-      <AdminTitle sub="Mô phỏng tool cào truyện: chạy job, xem log, chương mới được thêm thật vào truyện đã chọn.">
-        Tool cào truyện
+      <AdminTitle sub="Cào truyện thật từ MangaDex API (bản dịch tiếng Việt do cộng đồng đóng góp). Truyện + chương ghi thẳng vào Supabase, bìa thật, ảnh chương lấy tươi từ MangaDex khi đọc.">
+        Tool cào truyện — MangaDex
       </AdminTitle>
+
       <Panel>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-sm">Nguồn cào
-            <select className={`${inputCls} mt-1 w-full`} value={source}
-              onChange={(e) => setSource(e.target.value)}>
-              {SOURCES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-64 flex-1 text-sm">
+            Từ khóa tìm truyện
+            <input
+              className={`${inputCls} mt-1 w-full`}
+              placeholder="Ví dụ: chainsaw man, one piece…"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && search()}
+            />
+          </label>
+          <label className="text-sm">
+            Số chương tối đa / lần
+            <select
+              className={`${inputCls} mt-1 block`}
+              value={maxChapters}
+              onChange={(e) => setMaxChapters(Number(e.target.value))}
+            >
+              {[10, 20, 30, 50].map((n) => (
+                <option key={n} value={n}>{n} chương đầu</option>
+              ))}
             </select>
           </label>
-          <label className="text-sm">Truyện đích
-            <select className={`${inputCls} mt-1 w-full`} value={comicId}
-              onChange={(e) => setComicId(e.target.value)}>
-              {state.comics
-                .filter((c) => c.status === "ongoing" || c.status === "completed")
-                .map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-            </select>
-          </label>
+          <button className={btnCls} onClick={search} disabled={searching || !keyword.trim()}>
+            {searching ? "Đang tìm…" : "🔍 Tìm trên MangaDex"}
+          </button>
         </div>
-        <button className={`${btnCls} mt-4`} onClick={run} disabled={running}>
-          {running ? "Đang cào…" : "▶ Chạy cào ngay"}
-        </button>
         <p className="mt-2 text-xs text-purple-200/50">
-          Bản thật: job chạy nền theo lịch (cron/queue), tải ảnh về Supabase Storage,
-          chống trùng theo URL nguồn + số chương, chương cào về qua duyệt trước khi công khai.
-          Chỉ cào nội dung có quyền sử dụng — xem mục rủi ro bản quyền trong bản phác thảo.
+          Chỉ hiện truyện có bản dịch tiếng Việt. Mỗi lần cào tối đa 50 chương để tránh
+          timeout — cào lại cùng truyện sẽ bổ sung/cập nhật, chương đã có được bỏ qua.
+          Cần biến môi trường SUPABASE_SERVICE_ROLE_KEY trên Vercel (xem README).
         </p>
+        {error && (
+          <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+            {error}
+          </p>
+        )}
       </Panel>
-      <Panel>
-        <h2 className="mb-2 font-bold">Log chạy job</h2>
-        {log.length === 0 ? (
-          <p className="text-sm text-purple-200/60">Chưa chạy job nào trong phiên này.</p>
-        ) : (
+
+      {results && results.length > 0 && (
+        <Panel>
+          <h2 className="mb-3 font-bold">Kết quả ({results.length} truyện)</h2>
+          <ul className="space-y-3">
+            {results.map((r) => (
+              <li
+                key={r.mangadexId}
+                className="flex gap-4 rounded-xl border border-purple-500/20 bg-black/20 p-3"
+              >
+                {r.coverUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={r.coverUrl}
+                    alt={r.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="aspect-[3/4] w-20 shrink-0 rounded-lg object-cover"
+                  />
+                ) : (
+                  <div className="flex aspect-[3/4] w-20 shrink-0 items-center justify-center rounded-lg bg-purple-600/25 text-2xl">
+                    📖
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold">{r.title}</div>
+                  <div className="text-xs text-purple-200/60">
+                    {r.status === "completed" ? "Hoàn thành" : "Đang ra"}
+                    {r.year ? ` · ${r.year}` : ""} · MangaDex ID {r.mangadexId.slice(0, 8)}…
+                  </div>
+                  <p className="mt-1 line-clamp-3 text-sm text-purple-100/80">{r.description}</p>
+                  <button
+                    className={`${btnCls} mt-2`}
+                    onClick={() => importComic(r)}
+                    disabled={importingId !== null}
+                  >
+                    {importingId === r.mangadexId ? "Đang cào…" : "⬇ Cào truyện này"}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {(log.length > 0 || imported) && (
+        <Panel>
+          <h2 className="mb-2 font-bold">Kết quả cào</h2>
+          {imported && (
+            <div className="mb-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm">
+              ✅ Đã cào “{imported.title}”: thêm {imported.chaptersAdded} chương mới,
+              bỏ qua {imported.chaptersSkipped} (tổng {imported.totalViChapters} chương tiếng Việt
+              hợp lệ trên MangaDex).{" "}
+              <Link href={`/comic/${imported.comicSlug}`} className="font-semibold text-emerald-300 underline">
+                Xem truyện →
+              </Link>
+            </div>
+          )}
           <pre className="whitespace-pre-wrap rounded-lg bg-black/50 p-4 font-mono text-sm text-emerald-300">
             {log.join("\n")}
           </pre>
-        )}
-      </Panel>
+          {imported && imported.totalViChapters > maxChapters && (
+            <p className="mt-2 text-xs text-purple-200/60">
+              Truyện còn chương chưa cào (giới hạn {maxChapters}/lần, cào từ chương đầu).
+              Muốn lấy tiếp các chương sau cần nâng giới hạn hoặc chạy nhiều đợt — xem README.
+            </p>
+          )}
+          <button className={`${btnGhost} mt-3`} onClick={() => { setLog([]); setImported(null); }}>
+            Xóa log
+          </button>
+        </Panel>
+      )}
     </div>
   );
 }

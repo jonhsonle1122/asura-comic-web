@@ -35,7 +35,7 @@ export default function PendingPage() {
             const chapterCount = state.chapters.filter((ch) => ch.comicId === c.id).length;
             return (
               <Panel key={c.id} className="flex flex-wrap gap-4">
-                <div className="w-24 shrink-0"><Cover title={c.title} hue={c.hue} /></div>
+                <div className="w-24 shrink-0"><Cover title={c.title} hue={c.hue} coverUrl={c.coverUrl} /></div>
                 <div className="min-w-0 flex-1">
                   <h2 className="text-lg font-bold">{c.title}</h2>
                   <p className="text-sm text-purple-200/60">

@@ -152,7 +152,7 @@ export default function Header() {
                   className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-purple-600/25"
                   onClick={() => { setSearchOpen(false); setQuery(""); router.push(`/comic/${c.slug}`); }}
                 >
-                  <div className="w-10 shrink-0"><Cover title={c.title} hue={c.hue} /></div>
+                  <div className="w-10 shrink-0"><Cover title={c.title} hue={c.hue} coverUrl={c.coverUrl} /></div>
                   <div>
                     <div className="text-sm font-semibold">{c.title}</div>
                     <div className="text-xs text-amber-300">★ {c.rating.toFixed(1)}</div>
