@@ -47,6 +47,8 @@ create table if not exists public.comics (
   hue int not null default 262,          -- màu bìa tự vẽ khi chưa có ảnh bìa
   cover_url text,                        -- ảnh bìa thật (Supabase Storage)
   submitted_by text,                     -- tên người đăng (hoặc uuid profile)
+  embedding jsonb,                       -- vector gemini-embedding-001 (768 số) cho tìm kiếm AI
+  embedding_updated_at timestamptz,      -- lần tạo embedding gần nhất
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

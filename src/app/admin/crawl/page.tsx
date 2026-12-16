@@ -31,6 +31,30 @@ export default function AdminCrawlPage() {
   const [log, setLog] = useState<string[]>([]);
   const [imported, setImported] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [embedding, setEmbedding] = useState(false);
+  const [embeddingMsg, setEmbeddingMsg] = useState<string | null>(null);
+  const [embeddingError, setEmbeddingError] = useState<string | null>(null);
+
+  const createEmbeddings = async (force = false) => {
+    if (embedding) return;
+    setEmbedding(true);
+    setEmbeddingMsg(null);
+    setEmbeddingError(null);
+    try {
+      const res = await fetch("/api/admin/embeddings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error ?? `Lỗi ${res.status}`);
+      setEmbeddingMsg(j.message ?? `Đã xử lý ${j.processed} truyện.`);
+    } catch (e) {
+      setEmbeddingError(e instanceof Error ? e.message : "Lỗi tạo embedding");
+    } finally {
+      setEmbedding(false);
+    }
+  };
 
   const search = async () => {
     const kw = keyword.trim();
@@ -167,6 +191,37 @@ export default function AdminCrawlPage() {
           </ul>
         </Panel>
       )}
+
+      <Panel>
+        <h2 className="mb-1 font-bold">🤖 Embedding AI — tìm kiếm theo nghĩa + gợi ý truyện</h2>
+        <p className="mb-3 text-sm text-purple-200/60">
+          Nhúng tiêu đề + thể loại + mô tả của kho truyện bằng Gemini
+          (gemini-embedding-001) để độc giả tìm theo mô tả như “tu tiên main
+          giấu nghề” và trang truyện gợi ý truyện tương tự. Chạy sau khi cào
+          thêm truyện mới; truyện đã có embedding mới nhất sẽ tự bỏ qua
+          (tối đa 100 truyện/lần). Cần chạy supabase/add-embedding.sql một
+          lần và gắn GEMINI_API_KEY trên Vercel — thiếu thì bấm nút sẽ hiện
+          hướng dẫn cụ thể.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button className={btnCls} onClick={() => createEmbeddings(false)} disabled={embedding}>
+            {embedding ? "Đang tạo embedding…" : "Tạo embedding AI cho kho truyện"}
+          </button>
+          <button className={btnGhost} onClick={() => createEmbeddings(true)} disabled={embedding}>
+            Tạo lại toàn bộ
+          </button>
+        </div>
+        {embeddingMsg && (
+          <p className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm">
+            ✅ {embeddingMsg}
+          </p>
+        )}
+        {embeddingError && (
+          <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm">
+            {embeddingError}
+          </p>
+        )}
+      </Panel>
 
       {(log.length > 0 || imported) && (
         <Panel>

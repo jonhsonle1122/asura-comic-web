@@ -2,9 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
+import { rankSearch, type ScoredComic, type SearchableComic } from "@/lib/search-core";
 import Cover from "./Cover";
+
+const SAMPLE_QUERIES = [
+  "tu tiên main giấu nghề",
+  "ngôn tình tổng tài",
+  "hành động báo thù",
+  "trùng sinh trả thù",
+  "hệ thống càng thua càng mạnh",
+];
 
 export default function Header() {
   const { state } = useStore();
@@ -34,14 +43,45 @@ export default function Header() {
     };
   }, []);
 
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return state.comics
-      .filter((c) => c.status === "ongoing" || c.status === "completed")
-      .filter((c) => c.title.toLowerCase().includes(q))
-      .slice(0, 8);
-  }, [query, state.comics]);
+  const [results, setResults] = useState<ScoredComic[]>([]);
+  const [searchMode, setSearchMode] = useState<"semantic" | "keyword">("keyword");
+  const [searching, setSearching] = useState(false);
+
+  // Tìm kiếm thông minh qua /api/search (bỏ dấu + AI hiểu nghĩa khi có khóa);
+  // API lỗi thì rơi về chấm điểm từ khóa ngay trên dữ liệu đã nạp.
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) { setResults([]); setSearching(false); return; }
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: q, limit: 8 }),
+        });
+        const j = await res.json();
+        if (!res.ok) throw new Error(j.error ?? `Lỗi ${res.status}`);
+        setResults(j.results ?? []);
+        setSearchMode(j.mode === "semantic" ? "semantic" : "keyword");
+      } catch {
+        const items: SearchableComic[] = state.comics
+          .filter((c) => c.status === "ongoing" || c.status === "completed")
+          .map((comic) => ({
+            comic,
+            authorName: state.authors.find((a) => a.id === comic.authorId)?.name ?? "",
+            categoryNames: state.categories
+              .filter((c) => comic.categoryIds.includes(c.id))
+              .map((c) => c.name),
+          }));
+        setResults(rankSearch(q, items, null, 8));
+        setSearchMode("keyword");
+      } finally {
+        setSearching(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, state.comics, state.authors, state.categories]);
 
   const nav = [
     { href: "/", label: "Trang chủ" },
@@ -142,11 +182,27 @@ export default function Header() {
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Gõ tên truyện… (ví dụ: pháp sư)"
+              placeholder="Tìm theo tên hoặc mô tả… (ví dụ: tu tiên main giấu nghề)"
               className="w-full rounded-lg border border-purple-500/40 bg-black/40 px-4 py-3"
             />
+            {!query.trim() && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {SAMPLE_QUERIES.map((q) => (
+                  <button
+                    key={q}
+                    onClick={() => setQuery(q)}
+                    className="rounded-full bg-purple-600/25 px-3 py-1 text-xs text-purple-100 hover:bg-purple-600/50"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="mt-3 space-y-1">
-              {results.map((c) => (
+              {searching && query.trim() && (
+                <p className="px-2 py-2 text-sm text-purple-200/60">Đang tìm…</p>
+              )}
+              {results.map(({ comic: c, ai }) => (
                 <button
                   key={c.id}
                   className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-purple-600/25"
@@ -154,13 +210,27 @@ export default function Header() {
                 >
                   <div className="w-10 shrink-0"><Cover title={c.title} hue={c.hue} coverUrl={c.coverUrl} /></div>
                   <div>
-                    <div className="text-sm font-semibold">{c.title}</div>
+                    <div className="flex items-center gap-1.5 text-sm font-semibold">
+                      {c.title}
+                      {ai && (
+                        <span className="rounded bg-fuchsia-500/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                          AI
+                        </span>
+                      )}
+                    </div>
                     <div className="text-xs text-amber-300">★ {c.rating.toFixed(1)}</div>
                   </div>
                 </button>
               ))}
-              {query && results.length === 0 && (
+              {query.trim() && !searching && results.length === 0 && (
                 <p className="px-2 py-3 text-sm text-purple-200/60">Không tìm thấy truyện khớp.</p>
+              )}
+              {query.trim() && results.length > 0 && (
+                <p className="px-2 pt-2 text-[11px] text-purple-200/40">
+                  {searchMode === "semantic"
+                    ? "Tìm theo nghĩa bằng AI (Gemini) + từ khóa"
+                    : "Tìm theo từ khóa bỏ dấu"}
+                </p>
               )}
             </div>
           </div>

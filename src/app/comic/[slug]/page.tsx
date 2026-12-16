@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { use, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { publicApi } from "@/lib/admin-api";
 import Cover from "@/components/Cover";
+import ComicCard from "@/components/ComicCard";
+import { rankSimilar, type ScoredComic, type SearchableComic } from "@/lib/search-core";
 
 export default function ComicDetailPage({
   params,
@@ -14,6 +16,8 @@ export default function ComicDetailPage({
   const [hover, setHover] = useState(0);
   const [chapterQuery, setChapterQuery] = useState("");
   const [desc, setDesc] = useState(true);
+  const [similar, setSimilar] = useState<ScoredComic[]>([]);
+  const [similarMode, setSimilarMode] = useState<"semantic" | "category">("category");
 
   const comic = state.comics.find((c) => c.slug === slug);
   const chapters = useMemo(() => {
@@ -24,6 +28,43 @@ export default function ComicDetailPage({
     }
     return [...list].sort((a, b) => (desc ? b.number - a.number : a.number - b.number));
   }, [state.chapters, comic, chapterQuery, desc]);
+
+  // "Có thể bạn cũng thích": server tính theo embedding AI nếu có,
+  // không thì thể loại chung; API lỗi → tính ngay trên dữ liệu đã nạp.
+  const comicId = comic?.id;
+  useEffect(() => {
+    if (!comicId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await publicApi<{ mode: string; results: ScoredComic[] }>(
+          `/api/recommend?comicId=${encodeURIComponent(comicId)}&limit=6`,
+        );
+        if (cancelled) return;
+        setSimilar(r.results ?? []);
+        setSimilarMode(r.mode === "semantic" ? "semantic" : "category");
+      } catch {
+        if (cancelled) return;
+        const items: SearchableComic[] = state.comics
+          .filter((c) => c.status === "ongoing" || c.status === "completed")
+          .map((c) => ({
+            comic: c,
+            authorName: state.authors.find((a) => a.id === c.authorId)?.name ?? "",
+            categoryNames: state.categories
+              .filter((x) => c.categoryIds.includes(x.id))
+              .map((x) => x.name),
+          }));
+        const target = items.find((i) => i.comic.id === comicId);
+        if (target) {
+          const { results, mode } = rankSimilar(target, items, 6);
+          setSimilar(results);
+          setSimilarMode(mode);
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comicId]);
 
   if (!comic || (comic.status !== "ongoing" && comic.status !== "completed")) {
     // Dữ liệu Supabase chưa về (còn seed) thì đây là trạng thái chờ,
@@ -208,6 +249,24 @@ export default function ComicDetailPage({
             <li className="px-4 py-6 text-center text-purple-200/60">Không có chương khớp.</li>
           )}
         </ul>
+
+        {similar.length > 0 && (
+          <section className="mt-8">
+            <h2 className="mb-3 flex items-center gap-2 text-xl font-bold">
+              Có thể bạn cũng thích
+              {similarMode === "semantic" && (
+                <span className="rounded bg-fuchsia-500/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  AI
+                </span>
+              )}
+            </h2>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+              {similar.map(({ comic: c }) => (
+                <ComicCard key={c.id} comic={c} />
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

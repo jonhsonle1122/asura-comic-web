@@ -19,6 +19,40 @@ export default function HomePage() {
   const popular = [...published]
     .sort((a, b) => (tab === "all" ? b.views - a.views : b.rating * b.ratingCount - a.rating * a.ratingCount))
     .slice(0, 5);
+  // "Gợi ý cho bạn": theo thể loại của truyện đã đọc/bookmark (local),
+  // chưa có lịch sử thì truyện rating cao. Không cần đăng nhập.
+  const suggested = useMemo(() => {
+    const seenIds = new Set([
+      ...Object.keys(state.history),
+      ...state.bookmarks,
+    ]);
+    const catWeight = new Map<string, number>();
+    for (const c of published) {
+      if (!seenIds.has(c.id)) continue;
+      for (const catId of c.categoryIds) {
+        catWeight.set(catId, (catWeight.get(catId) ?? 0) + 1);
+      }
+    }
+    const pool = published.filter((c) => !seenIds.has(c.id));
+    if (catWeight.size === 0) {
+      return {
+        personalized: false,
+        list: [...pool].sort((a, b) => b.rating - a.rating || b.views - a.views).slice(0, 6),
+      };
+    }
+    const scored = pool.map((c) => ({
+      comic: c,
+      score:
+        c.categoryIds.reduce((sum, id) => sum + (catWeight.get(id) ?? 0), 0) * 2 +
+        c.rating / 10 +
+        Math.log10(c.views + 1) / 10,
+    }));
+    return {
+      personalized: true,
+      list: scored.sort((a, b) => b.score - a.score).slice(0, 6).map((x) => x.comic),
+    };
+  }, [published, state.history, state.bookmarks]);
+
   const continueReading = Object.entries(state.history)
     .map(([comicId, chapter]) => ({ comic: published.find((c) => c.id === comicId), chapter }))
     .filter((x) => x.comic);
@@ -57,6 +91,22 @@ export default function HomePage() {
                 </div>
               </Link>
             ))}
+          </div>
+        </section>
+      )}
+
+      {suggested.list.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-xl font-bold">
+            ✨ Gợi ý cho bạn
+            <span className="ml-2 text-sm font-normal text-purple-200/50">
+              {suggested.personalized
+                ? "theo thể loại bạn hay đọc"
+                : "truyện được đánh giá cao"}
+            </span>
+          </h2>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            {suggested.list.map((c) => <ComicCard key={c.id} comic={c} />)}
           </div>
         </section>
       )}

@@ -186,6 +186,8 @@ src/
                              reorder/, import-source/ (nhập từ MangaDex)
     api/chapter-pages/       Reader lấy ảnh: trang đã lưu ưu tiên, rồi MangaDex
     api/comments/ ratings/ reactions/   Bình luận, chấm sao, reaction khách
+    api/search/ recommend/  Tìm kiếm thông minh + gợi ý truyện tương tự
+    api/admin/embeddings/   Admin tạo embedding AI cho kho truyện
   components/                Header (Ctrl+K), Cover (bìa tự vẽ), ComicCard, admin-ui
   lib/
     types.ts  seed.ts        Kiểu dữ liệu + dữ liệu mẫu hư cấu
@@ -201,6 +203,7 @@ supabase/
   seed.sql                   Dữ liệu mẫu
   fix-rls-2026-12-16.sql     Vá RLS chạy riêng trên database đang sống
   storage-chapter-pages.sql  Tạo bucket chapter-pages (chạy 1 lần trong SQL Editor)
+  add-embedding.sql          Thêm cột embedding cho tìm kiếm AI (chạy 1 lần)
 ```
 
 ## Việc còn thiếu để vận hành thật
@@ -240,3 +243,32 @@ supabase/
   trong bucket public nên chưa phải khóa thật ở tầng dữ liệu.
 - Giới hạn: chưa kéo-thả sắp xếp (dùng ← →), chưa sửa ảnh hàng loạt,
   nhập nguồn chưa có thanh tiến trình từng trang.
+
+## AI gợi ý truyện + tìm kiếm thông minh (16/12/2026)
+
+- **Tìm kiếm** (Ctrl+K + trang Duyệt truyện, ô tìm + gợi ý câu mẫu):
+  luôn chạy điểm từ khóa bỏ dấu — gõ "tu tien" ra truyện tu tiên/võ hiệp,
+  khớp tiêu đề nặng nhất rồi thể loại/tác giả/mô tả, có từ đồng nghĩa
+  ("bảo thù" ≈ "trả thù", "trọng sinh" ≈ "trùng sinh"). Có embedding AI
+  thì trộn thêm điểm ngữ nghĩa, kết quả AI đóng góp đáng kể mang nhãn
+  **AI** màu hồng.
+- **Gợi ý**: trang truyện có mục "Có thể bạn cũng thích" (server tính:
+  cosine embedding nếu có, không thì thể loại chung + rating + lượt đọc);
+  trang chủ có "Gợi ý cho bạn" theo thể loại của truyện đã đọc/bookmark
+  trên máy (localStorage, không cần đăng nhập), chưa có lịch sử thì hiện
+  truyện rating cao.
+- **Bật phần AI hiểu nghĩa** (3 bước, thiếu bước nào web vẫn chạy theo
+  từ khóa, không lỗi):
+  1. Chạy `supabase/add-embedding.sql` một lần trong Supabase SQL Editor
+     (thêm cột `comics.embedding` jsonb + `embedding_updated_at`).
+  2. Lấy khóa Gemini miễn phí tại https://aistudio.google.com/apikey,
+     gắn `GEMINI_API_KEY` vào Vercel → Settings → Environment Variables
+     (chỉ phía server, không có tiền tố NEXT_PUBLIC_) rồi Redeploy.
+  3. Admin → Tool cào truyện → **Tạo embedding AI cho kho truyện**
+     (nhúng tiêu đề + thể loại + tác giả + mô tả bằng
+     `gemini-embedding-001`, 768 chiều, tối đa 100 truyện/lần; truyện
+     mới cào/sửa xong bấm lại, truyện đã mới nhất tự bỏ qua; nút "Tạo
+     lại toàn bộ" nhúng lại hết khi đổi model).
+- Giới hạn: câu tìm tối đa 200 ký tự; embedding lưu jsonb và so cosine
+  phía server (kho vài nghìn truyện vẫn ổn, lớn hơn nên chuyển pgvector);
+  chưa có khóa thì nhãn AI không xuất hiện và gợi ý đi theo thể loại.
