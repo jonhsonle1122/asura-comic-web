@@ -1,18 +1,28 @@
 "use client";
 
 import { useStore } from "@/lib/store";
+import { adminMutate } from "@/lib/admin-api";
 import { AdminTitle, Panel, btnDanger, btnGhost, inputCls } from "@/components/admin-ui";
 import type { AppUser } from "@/lib/types";
 
 export default function AdminUsersPage() {
   const { state, setState, toast } = useStore();
 
-  const patch = (id: string, p: Partial<AppUser>, msg: string) => {
-    setState((s) => ({
-      ...s,
-      users: s.users.map((u) => (u.id === id ? { ...u, ...p } : u)),
-    }));
-    toast(msg);
+  const patch = async (id: string, p: Partial<AppUser>, msg: string) => {
+    try {
+      if (p.role !== undefined) {
+        await adminMutate("user.updateRole", { id, role: p.role });
+      } else if (p.locked !== undefined) {
+        await adminMutate("user.toggleLock", { id, locked: p.locked });
+      }
+      setState((s) => ({
+        ...s,
+        users: s.users.map((u) => (u.id === id ? { ...u, ...p } : u)),
+      }));
+      toast(msg);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi cập nhật người dùng", "error");
+    }
   };
 
   return (
@@ -70,7 +80,7 @@ export default function AdminUsersPage() {
           </table>
         </div>
         <p className="mt-3 text-xs text-purple-200/50">
-          Bản thật: người dùng đến từ Supabase Auth, vai trò lưu ở bảng profiles và kiểm tra bằng RLS.
+          Người dùng lấy từ bảng profiles (Supabase Auth); đổi vai trò/khóa ghi thẳng vào database qua API admin.
         </p>
       </Panel>
     </div>

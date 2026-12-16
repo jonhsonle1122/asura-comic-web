@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { syncSupabase, uid, useStore } from "@/lib/store";
+import { uid, useStore } from "@/lib/store";
+import { adminMutate } from "@/lib/admin-api";
 import { AdminTitle, Panel, btnCls, btnDanger, btnGhost, inputCls } from "@/components/admin-ui";
 import type { Chapter } from "@/lib/types";
 
@@ -17,7 +18,7 @@ export default function AdminChaptersPage() {
     setEditForm({ number: ch.number, title: ch.title, isPremium: ch.isPremium, pageCount: ch.pageCount });
   };
 
-  const saveEdit = (ch: Chapter) => {
+  const saveEdit = async (ch: Chapter) => {
     const updated: Chapter = {
       ...ch,
       number: Math.max(1, Math.floor(editForm.number) || ch.number),
@@ -25,16 +26,20 @@ export default function AdminChaptersPage() {
       isPremium: editForm.isPremium,
       pageCount: Math.max(1, Math.floor(editForm.pageCount) || ch.pageCount),
     };
-    setState((s) => ({
-      ...s,
-      chapters: s.chapters.map((x) => (x.id === ch.id ? updated : x)),
-    }));
-    setEditingId(null);
-    toast(`Đã sửa chương ${updated.number}`);
-    syncSupabase((sb) => sb.from("chapters").update({
-      number: updated.number, title: updated.title,
-      is_premium: updated.isPremium, page_count: updated.pageCount,
-    }).eq("id", ch.id));
+    try {
+      await adminMutate("chapter.update", {
+        id: ch.id, number: updated.number, title: updated.title,
+        isPremium: updated.isPremium, pageCount: updated.pageCount,
+      });
+      setState((s) => ({
+        ...s,
+        chapters: s.chapters.map((x) => (x.id === ch.id ? updated : x)),
+      }));
+      setEditingId(null);
+      toast(`Đã sửa chương ${updated.number}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi sửa chương", "error");
+    }
   };
 
   const comic = state.comics.find((c) => c.id === comicId);
@@ -44,7 +49,7 @@ export default function AdminChaptersPage() {
   );
   const nextNumber = chapters.reduce((m, c) => Math.max(m, c.number), 0) + 1;
 
-  const addChapter = () => {
+  const addChapter = async () => {
     if (!comic) return;
     const chapter: Chapter = {
       id: uid("ch"), comicId: comic.id, number: nextNumber,
@@ -53,19 +58,50 @@ export default function AdminChaptersPage() {
       createdAt: new Date().toISOString().slice(0, 10),
       pageCount: form.pageCount,
     };
-    setState((s) => ({
-      ...s,
-      chapters: [...s.chapters, chapter],
-      comics: s.comics.map((c) =>
-        c.id === comic.id ? { ...c, updatedAt: chapter.createdAt } : c,
-      ),
-    }));
-    toast(`Đã thêm chương ${nextNumber} cho “${comic.title}” — đọc được ngay phía người dùng`);
-    setForm({ title: "", isPremium: false, pageCount: 7 });
-    syncSupabase((sb) => sb.from("chapters").insert({
-      id: chapter.id, comic_id: comic.id, number: chapter.number,
-      title: chapter.title, is_premium: chapter.isPremium, page_count: chapter.pageCount,
-    }));
+    try {
+      await adminMutate("chapter.create", {
+        id: chapter.id, comicId: comic.id, number: chapter.number,
+        title: chapter.title, isPremium: chapter.isPremium,
+        pageCount: chapter.pageCount,
+      });
+      setState((s) => ({
+        ...s,
+        chapters: [...s.chapters, chapter],
+        comics: s.comics.map((c) =>
+          c.id === comic.id ? { ...c, updatedAt: chapter.createdAt } : c,
+        ),
+      }));
+      toast(`Đã thêm chương ${nextNumber} cho “${comic.title}” — đọc được ngay phía người dùng`);
+      setForm({ title: "", isPremium: false, pageCount: 7 });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi thêm chương", "error");
+    }
+  };
+
+  const togglePremium = async (ch: Chapter) => {
+    try {
+      await adminMutate("chapter.togglePremium", { id: ch.id, isPremium: !ch.isPremium });
+      setState((s) => ({
+        ...s,
+        chapters: s.chapters.map((x) =>
+          x.id === ch.id ? { ...x, isPremium: !x.isPremium } : x,
+        ),
+      }));
+      toast(ch.isPremium ? `Đã mở khóa chương ${ch.number}` : `Đã khóa Premium chương ${ch.number}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi đổi khóa Premium", "error");
+    }
+  };
+
+  const removeChapter = async (ch: Chapter) => {
+    if (!confirm(`Xóa chương ${ch.number}?`)) return;
+    try {
+      await adminMutate("chapter.delete", { id: ch.id });
+      setState((s) => ({ ...s, chapters: s.chapters.filter((x) => x.id !== ch.id) }));
+      toast(`Đã xóa chương ${ch.number}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi xóa chương", "error");
+    }
   };
 
   return (
@@ -124,23 +160,10 @@ export default function AdminChaptersPage() {
               </span>
               <span className="ml-auto flex gap-1.5">
                 <button className={btnGhost} onClick={() => startEdit(ch)}>Sửa</button>
-                <button className={btnGhost} onClick={() => {
-                  setState((s) => ({
-                    ...s,
-                    chapters: s.chapters.map((x) =>
-                      x.id === ch.id ? { ...x, isPremium: !x.isPremium } : x,
-                    ),
-                  }));
-                  toast(ch.isPremium ? `Đã mở khóa chương ${ch.number}` : `Đã khóa Premium chương ${ch.number}`);
-                }}>
+                <button className={btnGhost} onClick={() => togglePremium(ch)}>
                   {ch.isPremium ? "Mở khóa" : "Khóa Premium"}
                 </button>
-                <button className={btnDanger} onClick={() => {
-                  if (!confirm(`Xóa chương ${ch.number}?`)) return;
-                  setState((s) => ({ ...s, chapters: s.chapters.filter((x) => x.id !== ch.id) }));
-                  toast(`Đã xóa chương ${ch.number}`);
-                  syncSupabase((sb) => sb.from("chapters").delete().eq("id", ch.id));
-                }}>Xóa</button>
+                <button className={btnDanger} onClick={() => removeChapter(ch)}>Xóa</button>
               </span>
               {editingId === ch.id && (
                 <div className="mt-2 grid w-full gap-3 rounded-lg bg-purple-500/10 p-3 sm:grid-cols-4">

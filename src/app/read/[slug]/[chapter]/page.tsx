@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { use, useEffect, useMemo, useState } from "react";
 import { panelLines } from "@/lib/seed";
-import { syncSupabase, uid, useStore } from "@/lib/store";
+import { uid, useStore } from "@/lib/store";
+import { publicApi } from "@/lib/admin-api";
+import type { CommentItem } from "@/lib/types";
 
 const REACTIONS = ["❤️", "🔥", "😂", "😮", "😢"];
 const BASE_COUNTS: Record<string, number> = {
@@ -24,6 +26,8 @@ export default function ReaderPage({
   const [sort, setSort] = useState<"new" | "top">("top");
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
+  // true khi bình luận/reaction đã nạp thật từ database (thay số mẫu)
+  const [realSocial, setRealSocial] = useState(false);
 
   const comic = state.comics.find((c) => c.slug === slug);
   const chapter = comic
@@ -54,6 +58,37 @@ export default function ReaderPage({
     return () => { cancelled = true; };
   }, [mangadexChapterId, pagesRetry]);
   const chapterKey = `${slug}:${chapterNumber}`;
+
+  // Nạp bình luận + reaction thật của chương này từ database.
+  // Chưa nối Supabase (local seed) thì giữ dữ liệu mẫu trong store.
+  useEffect(() => {
+    if (state.source !== "supabase") return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [c, r] = await Promise.all([
+          publicApi<{ comments: CommentItem[] }>(
+            `/api/comments?chapterKey=${encodeURIComponent(chapterKey)}`),
+          publicApi<{ counts: Record<string, number> }>(
+            `/api/reactions?chapterKey=${encodeURIComponent(chapterKey)}`),
+        ]);
+        if (cancelled) return;
+        setRealSocial(true);
+        setState((s) => ({
+          ...s,
+          comments: [
+            ...c.comments,
+            ...s.comments.filter((x) => x.chapterKey !== chapterKey),
+          ],
+          reactionCounts: { ...s.reactionCounts, [chapterKey]: r.counts },
+        }));
+      } catch {
+        // Không nạp được: giữ dữ liệu mẫu, thao tác ghi sẽ báo lỗi thật.
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapterKey, state.source]);
   const locked = Boolean(chapter?.isPremium) && !state.unlocked.includes(chapterKey);
 
   // Ghi lịch sử đọc
@@ -93,7 +128,9 @@ export default function ReaderPage({
   const next = allNumbers.find((n) => n > chapterNumber);
   const bookmarked = state.bookmarks.includes(comic.id);
   const myReaction = state.reactions[chapterKey];
-  const counts = { ...BASE_COUNTS, ...(state.reactionCounts[chapterKey] ?? {}) };
+  const counts = realSocial
+    ? { ...(state.reactionCounts[chapterKey] ?? {}) }
+    : { ...BASE_COUNTS, ...(state.reactionCounts[chapterKey] ?? {}) };
   const totalReactions = Object.values(counts).reduce((a, b) => a + b, 0);
 
   const widthCls = {
@@ -101,9 +138,23 @@ export default function ReaderPage({
   }[width];
   const gapCls = { none: "gap-0", small: "gap-2", large: "gap-8" }[gap];
 
-  const react = (emoji: string) => {
+  const react = async (emoji: string) => {
+    const prevEmoji = state.reactions[chapterKey];
+    if (state.source === "supabase" && prevEmoji !== emoji) {
+      try {
+        await publicApi("/api/reactions", {
+          method: "POST",
+          body: JSON.stringify({ chapterKey, emoji }),
+        });
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Lỗi lưu reaction", "error");
+        return;
+      }
+    }
     setState((s) => {
-      const cur = { ...BASE_COUNTS, ...(s.reactionCounts[chapterKey] ?? {}) };
+      const cur = realSocial
+        ? { ...(s.reactionCounts[chapterKey] ?? {}) }
+        : { ...BASE_COUNTS, ...(s.reactionCounts[chapterKey] ?? {}) };
       const prevEmoji = s.reactions[chapterKey];
       if (prevEmoji === emoji) {
         cur[emoji] = Math.max((cur[emoji] ?? 1) - 1, 0);
@@ -121,19 +172,95 @@ export default function ReaderPage({
     });
   };
 
-  const postComment = () => {
+  const postComment = async () => {
     const body = commentText.trim();
     if (!body) return;
-    const item = {
-      id: uid("cmt"), chapterKey, userName: "Bạn", body, likes: 0,
-      createdAt: new Date().toISOString().slice(0, 10), replies: [],
-    };
-    setState((s) => ({ ...s, comments: [item, ...s.comments] }));
-    setCommentText("");
-    toast("Đã đăng bình luận");
-    syncSupabase((sb) =>
-      sb.from("comments").insert({ chapter_key: chapterKey, user_name: "Bạn", body }),
-    );
+    if (state.source === "unavailable") {
+      const item = {
+        id: uid("cmt"), chapterKey, userName: "Bạn", body, likes: 0,
+        createdAt: new Date().toISOString().slice(0, 10), replies: [],
+      };
+      setState((s) => ({ ...s, comments: [item, ...s.comments] }));
+      setCommentText("");
+      toast("Đã đăng bình luận");
+      return;
+    }
+    try {
+      const r = await publicApi<{ comment: CommentItem }>("/api/comments", {
+        method: "POST",
+        body: JSON.stringify({
+          chapterKey, chapterId: chapter.id, userName: "Bạn", body,
+        }),
+      });
+      setState((s) => ({ ...s, comments: [r.comment, ...s.comments] }));
+      setCommentText("");
+      toast("Đã đăng bình luận");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi đăng bình luận", "error");
+    }
+  };
+
+  const likeComment = async (c: CommentItem) => {
+    if (state.source !== "unavailable") {
+      try {
+        const r = await publicApi<{ likes: number }>("/api/comments/like", {
+          method: "POST",
+          body: JSON.stringify({ id: c.id }),
+        });
+        setState((s) => ({
+          ...s,
+          comments: s.comments.map((x) => (x.id === c.id ? { ...x, likes: r.likes } : x)),
+        }));
+        return;
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Lỗi thích bình luận", "error");
+        return;
+      }
+    }
+    setState((s) => ({
+      ...s,
+      comments: s.comments.map((x) => (x.id === c.id ? { ...x, likes: x.likes + 1 } : x)),
+    }));
+  };
+
+  const postReply = async (c: CommentItem) => {
+    const body = replyText.trim();
+    if (!body) return;
+    if (state.source !== "unavailable") {
+      try {
+        const r = await publicApi<{ comment: CommentItem }>("/api/comments", {
+          method: "POST",
+          body: JSON.stringify({
+            chapterKey, chapterId: chapter.id, userName: "Bạn", body, parentId: c.id,
+          }),
+        });
+        setState((s) => ({
+          ...s,
+          comments: s.comments.map((x) =>
+            x.id === c.id
+              ? { ...x, replies: [...x.replies, { id: r.comment.id, userName: "Bạn", body }] }
+              : x,
+          ),
+        }));
+        setReplyText("");
+        setReplyTo(null);
+        toast("Đã đăng trả lời");
+        return;
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Lỗi đăng trả lời", "error");
+        return;
+      }
+    }
+    setState((s) => ({
+      ...s,
+      comments: s.comments.map((x) =>
+        x.id === c.id
+          ? { ...x, replies: [...x.replies, { id: uid("r"), userName: "Bạn", body }] }
+          : x,
+      ),
+    }));
+    setReplyText("");
+    setReplyTo(null);
   };
 
   return (
@@ -380,14 +507,7 @@ export default function ReaderPage({
                     <div className="mt-2 flex gap-4 text-sm">
                       <button
                         className="text-purple-300 hover:text-amber-300"
-                        onClick={() =>
-                          setState((s) => ({
-                            ...s,
-                            comments: s.comments.map((x) =>
-                              x.id === c.id ? { ...x, likes: x.likes + 1 } : x,
-                            ),
-                          }))
-                        }
+                        onClick={() => likeComment(c)}
                       >
                         👍 Thích ({c.likes})
                       </button>
@@ -416,19 +536,7 @@ export default function ReaderPage({
                         />
                         <button
                           className="rounded-lg bg-purple-600 px-4 text-sm font-semibold"
-                          onClick={() => {
-                            if (!replyText.trim()) return;
-                            setState((s) => ({
-                              ...s,
-                              comments: s.comments.map((x) =>
-                                x.id === c.id
-                                  ? { ...x, replies: [...x.replies, { id: uid("r"), userName: "Bạn", body: replyText.trim() }] }
-                                  : x,
-                              ),
-                            }));
-                            setReplyText("");
-                            setReplyTo(null);
-                          }}
+                          onClick={() => postReply(c)}
                         >
                           Gửi
                         </button>

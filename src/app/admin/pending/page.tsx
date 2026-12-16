@@ -1,6 +1,7 @@
 "use client";
 
-import { syncSupabase, useStore } from "@/lib/store";
+import { useStore } from "@/lib/store";
+import { adminMutate } from "@/lib/admin-api";
 import { AdminTitle, Panel, btnCls, btnDanger } from "@/components/admin-ui";
 import Cover from "@/components/Cover";
 
@@ -8,17 +9,19 @@ export default function PendingPage() {
   const { state, setState, toast } = useStore();
   const pending = state.comics.filter((c) => c.status === "pending");
 
-  const decide = (id: string, approve: boolean, title: string) => {
-    setState((s) => ({
-      ...s,
-      comics: s.comics.map((c) =>
-        c.id === id ? { ...c, status: approve ? ("ongoing" as const) : ("rejected" as const) } : c,
-      ),
-    }));
-    toast(approve ? `Đã duyệt “${title}” — truyện đã hiện ở trang chủ` : `Đã từ chối “${title}”`);
-    syncSupabase((sb) =>
-      sb.from("comics").update({ status: approve ? "ongoing" : "rejected" }).eq("id", id),
-    );
+  const decide = async (id: string, approve: boolean, title: string) => {
+    try {
+      await adminMutate(approve ? "comic.approve" : "comic.reject", { id });
+      setState((s) => ({
+        ...s,
+        comics: s.comics.map((c) =>
+          c.id === id ? { ...c, status: approve ? ("ongoing" as const) : ("rejected" as const) } : c,
+        ),
+      }));
+      toast(approve ? `Đã duyệt “${title}” — truyện đã hiện ở trang chủ` : `Đã từ chối “${title}”`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi duyệt truyện", "error");
+    }
   };
 
   return (

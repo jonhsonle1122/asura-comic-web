@@ -60,8 +60,8 @@ const LS_KEY = "asura-comic-web-state-v1";
 interface StoreApi {
   state: StoreState;
   setState: (fn: (s: StoreState) => StoreState) => void;
-  toast: (msg: string) => void;
-  toasts: { id: number; msg: string }[];
+  toast: (msg: string, kind?: "ok" | "error") => void;
+  toasts: { id: number; msg: string; kind: "ok" | "error" }[];
 }
 
 const Ctx = createContext<StoreApi | null>(null);
@@ -75,16 +75,9 @@ export function useStore(): StoreApi {
 export const uid = (p: string) =>
   `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
-/** Ghi best-effort lên Supabase khi có env; lỗi thì bỏ qua (demo vẫn chạy local). */
-export function syncSupabase(fn: (sb: NonNullable<ReturnType<typeof getSupabase>>) => PromiseLike<unknown>) {
-  const sb = getSupabase();
-  if (!sb) return;
-  Promise.resolve(fn(sb)).catch(() => undefined);
-}
-
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setStateRaw] = useState<StoreState>(seedState);
-  const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
+  const [toasts, setToasts] = useState<{ id: number; msg: string; kind: "ok" | "error" }[]>([]);
   const loaded = useRef(false);
 
   const setState = useCallback((fn: (s: StoreState) => StoreState) => {
@@ -95,10 +88,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const toast = useCallback((msg: string) => {
+  const toast = useCallback((msg: string, kind: "ok" | "error" = "ok") => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, msg }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
+    setToasts((t) => [...t, { id, msg, kind }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "error" ? 6000 : 3200);
   }, []);
 
   // Khôi phục state local, rồi (nếu có env) thử đọc dữ liệu thật từ Supabase.
@@ -175,7 +168,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="fixed bottom-4 right-4 z-[100] space-y-2">
         {toasts.map((t) => (
-          <div key={t.id} className="rounded-lg bg-purple-600 px-4 py-2 text-sm text-white shadow-lg">
+          <div key={t.id} className={`max-w-sm rounded-lg px-4 py-2 text-sm text-white shadow-lg ${t.kind === "error" ? "bg-red-600" : "bg-purple-600"}`}>
             {t.msg}
           </div>
         ))}

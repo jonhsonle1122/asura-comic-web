@@ -1,6 +1,7 @@
 "use client";
 
 import { useStore } from "@/lib/store";
+import { adminMutate } from "@/lib/admin-api";
 import { AdminTitle, Panel, btnCls, btnDanger } from "@/components/admin-ui";
 
 export default function AdminRevenuePage() {
@@ -14,14 +15,19 @@ export default function AdminRevenuePage() {
     (t) => t.type === "withdraw" && t.status === "pending",
   );
 
-  const decide = (id: string, approve: boolean, userName: string) => {
-    setState((s) => ({
-      ...s,
-      transactions: s.transactions.map((t) =>
-        t.id === id ? { ...t, status: approve ? ("done" as const) : ("rejected" as const) } : t,
-      ),
-    }));
-    toast(approve ? `Đã duyệt rút tiền cho ${userName}` : `Đã từ chối rút tiền của ${userName}`);
+  const decide = async (id: string, approve: boolean, userName: string) => {
+    try {
+      await adminMutate(approve ? "revenue.withdrawApprove" : "revenue.withdrawReject", { id });
+      setState((s) => ({
+        ...s,
+        transactions: s.transactions.map((t) =>
+          t.id === id ? { ...t, status: approve ? ("done" as const) : ("rejected" as const) } : t,
+        ),
+      }));
+      toast(approve ? `Đã duyệt rút tiền cho ${userName}` : `Đã từ chối rút tiền của ${userName}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi duyệt rút tiền", "error");
+    }
   };
 
   const typeLabel = { unlock: "Mở khóa chương", topup: "Nạp tiền", withdraw: "Rút tiền" };

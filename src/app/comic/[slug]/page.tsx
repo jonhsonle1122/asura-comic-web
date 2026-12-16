@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { use, useMemo, useState } from "react";
-import { syncSupabase, useStore } from "@/lib/store";
+import { useStore } from "@/lib/store";
+import { publicApi } from "@/lib/admin-api";
 import Cover from "@/components/Cover";
 
 export default function ComicDetailPage({
@@ -39,38 +40,55 @@ export default function ComicDetailPage({
   const myRating = state.myRatings[comic.id] ?? 0;
   const lastRead = state.history[comic.id];
 
-  const rate = (stars: number) => {
-    const next = myRating === stars ? 0 : stars;
-    setState((s) => {
-      const prev = s.myRatings[comic.id] ?? 0;
-      const count = s.comics.find((c) => c.id === comic.id)!.ratingCount;
-      const avg = s.comics.find((c) => c.id === comic.id)!.rating;
-      // Quy đổi sao 1-5 sang thang 10, cập nhật điểm trung bình hiển thị.
-      let newCount = count;
-      let newAvg = avg;
-      if (prev === 0 && next > 0) {
-        newAvg = (avg * count + next * 2) / (count + 1);
-        newCount = count + 1;
-      } else if (prev > 0 && next === 0) {
-        newAvg = count > 1 ? (avg * count - prev * 2) / (count - 1) : avg;
-        newCount = Math.max(count - 1, 0);
-      } else if (prev > 0 && next > 0) {
-        newAvg = (avg * count - prev * 2 + next * 2) / count;
-      }
-      return {
+  const rate = async (stars: number) => {
+    const prev = myRating;
+    const next = prev === stars ? 0 : stars;
+    // Chưa nối Supabase (chạy local seed): chấm local như cũ.
+    if (state.source === "unavailable") {
+      setState((s) => {
+        const count = s.comics.find((c) => c.id === comic.id)!.ratingCount;
+        const avg = s.comics.find((c) => c.id === comic.id)!.rating;
+        let newCount = count;
+        let newAvg = avg;
+        if (prev === 0 && next > 0) {
+          newAvg = (avg * count + next * 2) / (count + 1);
+          newCount = count + 1;
+        } else if (prev > 0 && next === 0) {
+          newAvg = count > 1 ? (avg * count - prev * 2) / (count - 1) : avg;
+          newCount = Math.max(count - 1, 0);
+        } else if (prev > 0 && next > 0) {
+          newAvg = (avg * count - prev * 2 + next * 2) / count;
+        }
+        return {
+          ...s,
+          myRatings: { ...s.myRatings, [comic.id]: next },
+          comics: s.comics.map((c) =>
+            c.id === comic.id
+              ? { ...c, rating: Math.round(newAvg * 10) / 10, ratingCount: newCount }
+              : c,
+          ),
+        };
+      });
+      toast(next ? `Bạn đã chấm ${next} sao` : "Đã hủy đánh giá");
+      return;
+    }
+    // Có Supabase: ghi thật qua API, chờ kết quả mới cập nhật giao diện.
+    try {
+      const r = await publicApi<{ rating: number; ratingCount: number }>("/api/ratings", {
+        method: "POST",
+        body: JSON.stringify({ comicId: comic.id, stars: next, prevStars: prev }),
+      });
+      setState((s) => ({
         ...s,
         myRatings: { ...s.myRatings, [comic.id]: next },
         comics: s.comics.map((c) =>
-          c.id === comic.id
-            ? { ...c, rating: Math.round(newAvg * 10) / 10, ratingCount: newCount }
-            : c,
+          c.id === comic.id ? { ...c, rating: r.rating, ratingCount: r.ratingCount } : c,
         ),
-      };
-    });
-    toast(next ? `Bạn đã chấm ${next} sao` : "Đã hủy đánh giá");
-    syncSupabase((sb) =>
-      sb.from("ratings").upsert({ comic_id: comic.id, stars: next || null }),
-    );
+      }));
+      toast(next ? `Bạn đã chấm ${next} sao` : "Đã hủy đánh giá");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi lưu đánh giá", "error");
+    }
   };
 
   return (

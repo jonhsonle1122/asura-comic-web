@@ -283,8 +283,14 @@ drop policy if exists reactions_public_read on public.reactions;
 create policy reactions_public_read on public.reactions for select using (true);
 drop policy if exists chat_public_read on public.chat_messages;
 create policy chat_public_read on public.chat_messages for select using (true);
+-- settings: anon chỉ đọc key công khai, key còn lại chỉ admin
+-- (vá 16/12/2026, xem supabase/fix-rls-2026-12-16.sql)
 drop policy if exists settings_public_read on public.settings;
-create policy settings_public_read on public.settings for select using (true);
+create policy settings_public_read on public.settings
+  for select using (
+    key in ('revenue_split', 'premium_chapter_price_vnd')
+    or public.is_admin()
+  );
 
 -- Ghi: người dùng đăng nhập tự ghi dữ liệu của mình
 drop policy if exists comments_insert_own on public.comments;
@@ -332,3 +338,34 @@ begin
     );
   end loop;
 end $$;
+
+-- ============================================================
+-- Vá 16/12/2026: chặn tự nâng quyền qua profiles
+-- Policy profiles_own cho người dùng sửa dòng của mình, nhưng 3 cột
+-- role/balance_xu/locked chỉ admin hoặc server (service role,
+-- auth.uid() null) mới sửa được. Xem fix-rls-2026-12-16.sql.
+-- ============================================================
+create or replace function public.protect_profile_sensitive_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null
+     and auth.uid() = old.id
+     and not public.is_admin()
+     and (new.role is distinct from old.role
+          or new.balance_xu is distinct from old.balance_xu
+          or new.locked is distinct from old.locked) then
+    raise exception 'Không được tự sửa role/balance_xu/locked của chính mình';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_profile_sensitive on public.profiles;
+create trigger trg_protect_profile_sensitive
+  before update on public.profiles
+  for each row
+  execute function public.protect_profile_sensitive_columns();

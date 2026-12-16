@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { syncSupabase, uid, useStore } from "@/lib/store";
+import { uid, useStore } from "@/lib/store";
+import { adminMutate } from "@/lib/admin-api";
 import { AdminTitle, Panel, btnCls, btnDanger, btnGhost, inputCls } from "@/components/admin-ui";
 
 const slugify = (s: string) =>
@@ -13,24 +14,45 @@ export default function AdminCategoriesPage() {
   const [name, setName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const save = () => {
+  const save = async () => {
     if (!name.trim()) { toast("Nhập tên thể loại đã"); return; }
-    if (editingId) {
+    try {
+      if (editingId) {
+        await adminMutate("category.update", { id: editingId, name, slug: slugify(name) });
+        setState((s) => ({
+          ...s,
+          categories: s.categories.map((c) =>
+            c.id === editingId ? { ...c, name, slug: slugify(name) } : c,
+          ),
+        }));
+        toast(`Đã lưu thể loại “${name}”`);
+        setEditingId(null);
+      } else {
+        const cat = { id: uid("cat"), name, slug: slugify(name) };
+        await adminMutate("category.create", cat);
+        setState((s) => ({ ...s, categories: [...s.categories, cat] }));
+        toast(`Đã thêm thể loại “${name}” — xuất hiện ngay ở menu Thể loại và Duyệt truyện`);
+      }
+      setName("");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi lưu thể loại", "error");
+    }
+  };
+
+  const remove = async (c: { id: string; name: string }) => {
+    try {
+      await adminMutate("category.delete", { id: c.id });
       setState((s) => ({
         ...s,
-        categories: s.categories.map((c) =>
-          c.id === editingId ? { ...c, name, slug: slugify(name) } : c,
-        ),
+        categories: s.categories.filter((x) => x.id !== c.id),
+        comics: s.comics.map((x) => ({
+          ...x, categoryIds: x.categoryIds.filter((id) => id !== c.id),
+        })),
       }));
-      toast(`Đã lưu thể loại “${name}”`);
-      setEditingId(null);
-    } else {
-      const cat = { id: uid("cat"), name, slug: slugify(name) };
-      setState((s) => ({ ...s, categories: [...s.categories, cat] }));
-      toast(`Đã thêm thể loại “${name}” — xuất hiện ngay ở menu Thể loại và Duyệt truyện`);
-      syncSupabase((sb) => sb.from("categories").insert(cat));
+      toast(`Đã xóa thể loại “${c.name}”`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi xóa thể loại", "error");
     }
-    setName("");
   };
 
   return (
@@ -57,16 +79,7 @@ export default function AdminCategoriesPage() {
               <span className="text-purple-200/50">/{c.slug} · {state.comics.filter((x) => x.categoryIds.includes(c.id)).length} truyện</span>
               <span className="ml-auto flex gap-1.5">
                 <button className={btnGhost} onClick={() => { setEditingId(c.id); setName(c.name); }}>Sửa</button>
-                <button className={btnDanger} onClick={() => {
-                  setState((s) => ({
-                    ...s,
-                    categories: s.categories.filter((x) => x.id !== c.id),
-                    comics: s.comics.map((x) => ({
-                      ...x, categoryIds: x.categoryIds.filter((id) => id !== c.id),
-                    })),
-                  }));
-                  toast(`Đã xóa thể loại “${c.name}”`);
-                }}>Xóa</button>
+                <button className={btnDanger} onClick={() => remove(c)}>Xóa</button>
               </span>
             </li>
           ))}

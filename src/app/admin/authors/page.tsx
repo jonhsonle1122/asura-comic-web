@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { syncSupabase, uid, useStore } from "@/lib/store";
+import { uid, useStore } from "@/lib/store";
+import { adminMutate } from "@/lib/admin-api";
 import { AdminTitle, Panel, btnCls, btnDanger, btnGhost, inputCls } from "@/components/admin-ui";
 
 export default function AdminAuthorsPage() {
@@ -10,22 +11,41 @@ export default function AdminAuthorsPage() {
   const [bio, setBio] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const save = () => {
+  const save = async () => {
     if (!name.trim()) { toast("Nhập tên tác giả đã"); return; }
-    if (editingId) {
-      setState((s) => ({
-        ...s,
-        authors: s.authors.map((a) => (a.id === editingId ? { ...a, name, bio } : a)),
-      }));
-      toast(`Đã lưu tác giả “${name}”`);
-      setEditingId(null);
-    } else {
-      const author = { id: uid("au"), name, bio };
-      setState((s) => ({ ...s, authors: [...s.authors, author] }));
-      toast(`Đã thêm tác giả “${name}”`);
-      syncSupabase((sb) => sb.from("authors").insert(author));
+    try {
+      if (editingId) {
+        await adminMutate("author.update", { id: editingId, name, bio });
+        setState((s) => ({
+          ...s,
+          authors: s.authors.map((a) => (a.id === editingId ? { ...a, name, bio } : a)),
+        }));
+        toast(`Đã lưu tác giả “${name}”`);
+        setEditingId(null);
+      } else {
+        const author = { id: uid("au"), name, bio };
+        await adminMutate("author.create", author);
+        setState((s) => ({ ...s, authors: [...s.authors, author] }));
+        toast(`Đã thêm tác giả “${name}”`);
+      }
+      setName(""); setBio("");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi lưu tác giả", "error");
     }
-    setName(""); setBio("");
+  };
+
+  const remove = async (a: { id: string; name: string }) => {
+    if (state.comics.some((c) => c.authorId === a.id)) {
+      toast("Tác giả đang có truyện — không xóa được");
+      return;
+    }
+    try {
+      await adminMutate("author.delete", { id: a.id });
+      setState((s) => ({ ...s, authors: s.authors.filter((x) => x.id !== a.id) }));
+      toast(`Đã xóa tác giả “${a.name}”`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi xóa tác giả", "error");
+    }
   };
 
   return (
@@ -58,14 +78,7 @@ export default function AdminAuthorsPage() {
                 <button className={btnGhost} onClick={() => { setEditingId(a.id); setName(a.name); setBio(a.bio ?? ""); }}>
                   Sửa
                 </button>
-                <button className={btnDanger} onClick={() => {
-                  if (state.comics.some((c) => c.authorId === a.id)) {
-                    toast("Tác giả đang có truyện — không xóa được");
-                    return;
-                  }
-                  setState((s) => ({ ...s, authors: s.authors.filter((x) => x.id !== a.id) }));
-                  toast(`Đã xóa tác giả “${a.name}”`);
-                }}>Xóa</button>
+                <button className={btnDanger} onClick={() => remove(a)}>Xóa</button>
               </span>
             </li>
           ))}

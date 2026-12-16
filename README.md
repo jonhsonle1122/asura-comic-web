@@ -16,9 +16,12 @@ npm run dev
 
 **Cơ chế fallback:** khi chưa có biến môi trường `NEXT_PUBLIC_SUPABASE_URL` /
 `NEXT_PUBLIC_SUPABASE_ANON_KEY`, app tự dùng dữ liệu seed trong code
-(`src/lib/seed.ts`: 12 truyện xuất bản + 3 truyện chờ duyệt) và lưu thao tác
-(bookmark, lịch sử đọc, bình luận, CRUD admin…) vào `localStorage` của trình duyệt.
+(`src/lib/seed.ts`: 12 truyện xuất bản + 3 truyện chờ duyệt); bookmark, lịch sử
+đọc, bình luận, đánh giá sao lưu vào `localStorage` của trình duyệt.
 Nhờ vậy `npm run build` và chạy thử luôn được ngay, không cần tài khoản gì.
+Riêng khu admin: thao tác ghi luôn đi qua API server (xem mục dưới) nên khi
+chưa cấu hình service role key, admin sẽ hiện cảnh báo và báo lỗi thật thay vì
+báo thành công giả.
 
 Khu quản trị: vào `/admin`, mật khẩu mặc định chạy thử là `admin123`
 (lấy từ biến môi trường `ADMIN_PASSWORD` — **bắt buộc đổi khi vận hành thật**).
@@ -73,11 +76,48 @@ Khu quản trị: vào `/admin`, mật khẩu mặc định chạy thử là `ad
    ```
 
 4. Chạy lại `npm run dev`. Khi có env, app đọc comics/chapters/categories/authors
-   từ Supabase (trang chủ ghi rõ nguồn dữ liệu) và ghi best-effort các thao tác
-   admin/bình luận/đánh giá lên Supabase; nếu Supabase trống hoặc lỗi, app giữ seed mẫu.
+   từ Supabase (trang chủ ghi rõ nguồn dữ liệu); nếu Supabase trống hoặc lỗi,
+   app giữ seed mẫu. Phần **ghi** xem mục "Ghi database qua API server" dưới đây.
 
 > Lưu ý bảo mật: anon key chỉ an toàn khi RLS đã bật đúng như `schema.sql`.
 > Không bao giờ đưa `service_role` key vào biến `NEXT_PUBLIC_*` hay commit lên git.
+
+## Ghi database qua API server (hướng A, 16/12/2026)
+
+Trước đây admin ghi bằng khóa anon nên RLS chặn mà giao diện vẫn báo thành
+công (lỗi nuốt im lặng). Nay **mọi thao tác ghi đi qua API route phía server**
+dùng `SUPABASE_SERVICE_ROLE_KEY` (bỏ qua RLS, chỉ tồn tại trên server):
+
+- `GET /api/admin/data` — nạp dữ liệu khu admin (thấy đủ truyện
+  pending/rejected/hidden, profiles, payments, mail_logs, crawl_jobs…).
+- `POST /api/admin/mutate {action, payload}` — mọi thao tác admin
+  (duyệt/từ chối/ẩn/hiện/thêm/sửa/xóa truyện, chương, tác giả, thể loại;
+  đổi vai trò/khóa người dùng; thông báo; duyệt rút tiền; ghi log mail).
+  Chỉ nhận action trong danh sách trắng, mỗi action chạm đúng bảng/cột định
+  sẵn — client không gửi được tên bảng tùy ý.
+- `GET/POST /api/comments`, `POST /api/comments/like` — bình luận khách
+  (chưa đăng nhập) lưu thật, validate độ dài, trả lời 1 cấp.
+- `POST /api/ratings` — chấm sao khách: bảng `ratings` có PK
+  `(user_id, comic_id)` nên không ghi được dòng `user_id` null; thay vào đó
+  cập nhật trực tiếp `comics.rating`/`rating_count` theo trung bình có trọng
+  số. Giới hạn: chưa chặn được chấm nhiều lần từ nhiều máy khi chưa có đăng
+  nhập; client giữ `myRatings` trong localStorage để tránh chấm lại cùng máy.
+- `GET/POST /api/reactions` — reaction khách lưu vào bảng `reactions`
+  (`user_id` null). Giới hạn demo: đổi emoji/tắt reaction không xóa được
+  dòng cũ (không có danh tính để đối chiếu), số đếm có thể phình dần.
+
+Cả hai route admin đều kiểm tra cookie đăng nhập admin trước khi ghi.
+Giao diện **chờ kết quả API**: thành công mới cập nhật + toast, lỗi hiện
+toast đỏ với thông điệp thật. Thiếu `SUPABASE_SERVICE_ROLE_KEY` thì API trả
+lỗi 500 kèm hướng dẫn thêm biến (xem mục Tool cào truyện) và khu admin hiện
+banner cảnh báo, giữ dữ liệu local để xem.
+
+**Vá bảo mật RLS (bắt buộc chạy 1 lần trên database đang sống):** mở
+Supabase Dashboard → SQL Editor, chạy toàn bộ
+`supabase/fix-rls-2026-12-16.sql`. File này (1) thêm trigger chặn người dùng
+tự sửa `profiles.role`/`balance_xu`/`locked` (tự nâng admin) và (2) thu hẹp
+`settings` chỉ cho anon đọc key công khai. Chạy lại nhiều lần vẫn an toàn;
+cài mới từ `schema.sql` đã gồm sẵn hai vá này.
 
 ## Tool cào truyện từ MangaDex
 
@@ -122,6 +162,7 @@ thể loại và danh sách chapter tiếng Việt, rồi ghi vào Supabase bằ
 3. Ở bước cấu hình (hoặc Settings → Environment Variables), thêm:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY` (bắt buộc cho admin ghi + tool cào; xem trên)
    - `ADMIN_PASSWORD` (**đổi khỏi mặc định `admin123`**)
 4. Bấm **Deploy**. Chưa set Supabase env thì bản deploy vẫn chạy bằng dữ liệu seed mẫu.
 5. Sau khi đổi env, vào Deployments → **Redeploy** để áp dụng.
@@ -139,22 +180,33 @@ src/
     admin/                   Dashboard, pending, comics, chapters, authors,
                              categories, users, crawl, mail, revenue, login
     api/admin/login/         API đăng nhập admin (cookie session)
+    api/admin/data/          Nạp dữ liệu admin (service role)
+    api/admin/mutate/        Mọi thao tác ghi admin (danh sách trắng action)
+    api/comments/ ratings/ reactions/   Bình luận, chấm sao, reaction khách
   components/                Header (Ctrl+K), Cover (bìa tự vẽ), ComicCard, admin-ui
   lib/
     types.ts  seed.ts        Kiểu dữ liệu + dữ liệu mẫu hư cấu
-    store.tsx                State dùng chung, localStorage, đọc/ghi Supabase
-    supabase.ts              Client Supabase (tùy chọn, có fallback)
+    store.tsx                State dùng chung, localStorage, đọc Supabase (anon)
+    admin-api.ts             Client gọi API admin/công khai, ném lỗi thật
+    db-map.ts                Map dòng Supabase → shape client
+    supabase.ts              Client Supabase anon (đọc phía người dùng)
+    supabase-admin.ts        Service role client + kiểm cookie admin (server)
     admin-auth.ts            Kiểm tra mật khẩu admin
   middleware.ts              Chặn /admin/* khi chưa đăng nhập
 supabase/
-  schema.sql                 Bảng + RLS
+  schema.sql                 Bảng + RLS (đã gồm vá 16/12/2026)
   seed.sql                   Dữ liệu mẫu
+  fix-rls-2026-12-16.sql     Vá RLS chạy riêng trên database đang sống
 ```
 
 ## Việc còn thiếu để vận hành thật
 
 - Đăng nhập người dùng thật (Supabase Auth email/Google) thay cho trạng thái local;
   admin chuyển sang kiểm tra `profiles.role='admin'` thay cho mật khẩu chung.
+  Khi có đăng nhập: chấm sao/reaction gắn `user_id` thật để chống chấm trùng,
+  bookmark/lịch sử đọc chuyển lên database.
+- Chống spam bình luận/reaction của khách (rate limit/captcha) trước khi mở
+  công khai đông người dùng.
 - Upload ảnh bìa/trang chương vào Supabase Storage (`cover_url`, `chapter_pages.image_url`).
 - Thanh toán thật qua cổng có webhook (chống cộng trùng bằng `payments.gateway_ref`),
   chốt tỉ lệ chia doanh thu (hiện ghi 70/30 là đề xuất).

@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { syncSupabase, uid, useStore } from "@/lib/store";
+import { uid, useStore } from "@/lib/store";
+import { adminMutate } from "@/lib/admin-api";
 import { AdminTitle, Panel, btnCls, btnDanger, btnGhost, inputCls } from "@/components/admin-ui";
 import type { Comic } from "@/lib/types";
 
@@ -20,39 +21,78 @@ export default function AdminComicsPage() {
     [state.comics, query],
   );
 
-  const saveForm = () => {
+  const saveForm = async () => {
     if (!form.title.trim()) { toast("Nhập tên truyện đã"); return; }
-    if (editing) {
+    try {
+      if (editing) {
+        await adminMutate("comic.update", {
+          id: editing.id, title: form.title,
+          authorId: form.authorId || editing.authorId,
+          categoryIds: form.categoryId ? [form.categoryId] : editing.categoryIds,
+          synopsis: form.synopsis, hue: form.hue,
+        });
+        setState((s) => ({
+          ...s,
+          comics: s.comics.map((c) =>
+            c.id === editing.id
+              ? { ...c, title: form.title, authorId: form.authorId || c.authorId,
+                  categoryIds: form.categoryId ? [form.categoryId] : c.categoryIds,
+                  synopsis: form.synopsis, hue: form.hue }
+              : c,
+          ),
+        }));
+        toast(`Đã lưu “${form.title}”`);
+        setEditing(null);
+      } else {
+        const comic: Comic = {
+          id: uid("cm"), slug: slugify(form.title) || uid("truyen"),
+          title: form.title, authorId: form.authorId || state.authors[0]?.id || "",
+          categoryIds: form.categoryId ? [form.categoryId] : [],
+          synopsis: form.synopsis || "Chưa có tóm tắt.", status: "ongoing",
+          rating: 0, ratingCount: 0, views: 0, hue: form.hue,
+          updatedAt: new Date().toISOString().slice(0, 10),
+        };
+        await adminMutate("comic.create", {
+          id: comic.id, slug: comic.slug, title: comic.title,
+          authorId: comic.authorId, categoryIds: comic.categoryIds,
+          synopsis: comic.synopsis, status: comic.status, hue: comic.hue,
+        });
+        setState((s) => ({ ...s, comics: [comic, ...s.comics] }));
+        toast(`Đã thêm truyện “${comic.title}”`);
+      }
+      setForm({ title: "", authorId: "", categoryId: "", synopsis: "", hue: 262 });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi lưu truyện", "error");
+    }
+  };
+
+  const setStatus = async (c: Comic, action: "comic.hide" | "comic.show", msg: string) => {
+    try {
+      await adminMutate(action, { id: c.id });
       setState((s) => ({
         ...s,
-        comics: s.comics.map((c) =>
-          c.id === editing.id
-            ? { ...c, title: form.title, authorId: form.authorId || c.authorId,
-                categoryIds: form.categoryId ? [form.categoryId] : c.categoryIds,
-                synopsis: form.synopsis, hue: form.hue }
-            : c,
-        ),
+        comics: s.comics.map((x) =>
+          x.id === c.id ? { ...x, status: action === "comic.hide" ? ("hidden" as const) : ("ongoing" as const) } : x),
       }));
-      toast(`Đã lưu “${form.title}”`);
-      syncSupabase((sb) => sb.from("comics").update({ title: form.title, synopsis: form.synopsis }).eq("id", editing.id));
-      setEditing(null);
-    } else {
-      const comic: Comic = {
-        id: uid("cm"), slug: slugify(form.title) || uid("truyen"),
-        title: form.title, authorId: form.authorId || state.authors[0]?.id || "",
-        categoryIds: form.categoryId ? [form.categoryId] : [],
-        synopsis: form.synopsis || "Chưa có tóm tắt.", status: "ongoing",
-        rating: 0, ratingCount: 0, views: 0, hue: form.hue,
-        updatedAt: new Date().toISOString().slice(0, 10),
-      };
-      setState((s) => ({ ...s, comics: [comic, ...s.comics] }));
-      toast(`Đã thêm truyện “${comic.title}”`);
-      syncSupabase((sb) => sb.from("comics").insert({
-        id: comic.id, slug: comic.slug, title: comic.title,
-        author_id: comic.authorId, synopsis: comic.synopsis, status: comic.status, hue: comic.hue,
-      }));
+      toast(msg);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi đổi trạng thái truyện", "error");
     }
-    setForm({ title: "", authorId: "", categoryId: "", synopsis: "", hue: 262 });
+  };
+
+  const remove = async (c: Comic) => {
+    if (!confirm(`Xóa hẳn truyện “${c.title}” và toàn bộ chương?`)) return;
+    try {
+      await adminMutate("comic.delete", { id: c.id });
+      setState((s) => ({
+        ...s,
+        comics: s.comics.filter((x) => x.id !== c.id),
+        chapters: s.chapters.filter((ch) => ch.comicId !== c.id),
+      }));
+      toast(`Đã xóa “${c.title}”`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Lỗi xóa truyện", "error");
+    }
   };
 
   const statusLabel: Record<Comic["status"], string> = {
@@ -124,27 +164,18 @@ export default function AdminComicsPage() {
                         window.scrollTo({ top: 0, behavior: "smooth" });
                       }}>Sửa</button>
                       {(c.status === "ongoing" || c.status === "completed") && (
-                        <button className={btnGhost} onClick={() => {
-                          setState((s) => ({ ...s, comics: s.comics.map((x) => x.id === c.id ? { ...x, status: "hidden" as const } : x) }));
-                          toast(`Đã ẩn “${c.title}” khỏi trang người dùng`);
-                        }}>Ẩn</button>
+                        <button className={btnGhost}
+                          onClick={() => setStatus(c, "comic.hide", `Đã ẩn “${c.title}” khỏi trang người dùng`)}>
+                          Ẩn
+                        </button>
                       )}
                       {c.status === "hidden" && (
-                        <button className={btnGhost} onClick={() => {
-                          setState((s) => ({ ...s, comics: s.comics.map((x) => x.id === c.id ? { ...x, status: "ongoing" as const } : x) }));
-                          toast(`Đã hiện lại “${c.title}”`);
-                        }}>Hiện lại</button>
+                        <button className={btnGhost}
+                          onClick={() => setStatus(c, "comic.show", `Đã hiện lại “${c.title}”`)}>
+                          Hiện lại
+                        </button>
                       )}
-                      <button className={btnDanger} onClick={() => {
-                        if (!confirm(`Xóa hẳn truyện “${c.title}” và toàn bộ chương?`)) return;
-                        setState((s) => ({
-                          ...s,
-                          comics: s.comics.filter((x) => x.id !== c.id),
-                          chapters: s.chapters.filter((ch) => ch.comicId !== c.id),
-                        }));
-                        toast(`Đã xóa “${c.title}”`);
-                        syncSupabase((sb) => sb.from("comics").delete().eq("id", c.id));
-                      }}>Xóa</button>
+                      <button className={btnDanger} onClick={() => remove(c)}>Xóa</button>
                     </div>
                   </td>
                 </tr>

@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
+import { fetchAdminData } from "@/lib/admin-api";
+import type {
+  Announcement, AppUser, Author, Category, Chapter, Comic, MailLog, Transaction,
+} from "@/lib/types";
 
 const MENU = [
   { href: "/admin", label: "📊 Dashboard" },
@@ -21,7 +25,40 @@ const MENU = [
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { state } = useStore();
+  const { state, setState } = useStore();
+  const [adminError, setAdminError] = useState<string | null>(null);
+  const loadedAdmin = useRef(false);
+
+  // Vào khu admin: nạp dữ liệu thật từ /api/admin/data (service role) để
+  // thấy truyện pending và số liệu đúng database. Lỗi (vd thiếu service
+  // key) thì giữ dữ liệu local và hiện cảnh báo rõ, không giả vờ đã lưu.
+  useEffect(() => {
+    if (pathname === "/admin/login" || loadedAdmin.current) return;
+    loadedAdmin.current = true;
+    fetchAdminData()
+      .then((d) => {
+        setAdminError(null);
+        setState((s) => ({
+          ...s,
+          source: "supabase",
+          comics: d.comics as Comic[],
+          chapters: d.chapters as Chapter[],
+          authors: d.authors as Author[],
+          categories: d.categories as Category[],
+          announcements: d.announcements as Announcement[],
+          users: d.users as AppUser[],
+          transactions: d.transactions as Transaction[],
+          mailLogs: d.mailLogs as MailLog[],
+        }));
+      })
+      .catch((e) => {
+        setAdminError(
+          e instanceof Error ? e.message : "Không nạp được dữ liệu admin từ database",
+        );
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+
   if (pathname === "/admin/login") return <>{children}</>;
   const pendingCount = state.comics.filter((c) => c.status === "pending").length;
 
@@ -31,8 +68,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         <div className="px-2 pb-2">
           <div className="font-black">Khu quản trị</div>
           <div className="text-xs text-purple-200/50">
-            Admin demo — dữ liệu {state.source === "supabase" ? "Supabase" : "seed mẫu"},
-            thao tác lưu trong phiên/trình duyệt
+            {adminError
+              ? "Chưa nối được database — đang xem dữ liệu local"
+              : "Dữ liệu Supabase — thao tác ghi thẳng vào database"}
           </div>
         </div>
         <nav className="space-y-1">
@@ -64,7 +102,19 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           Đăng xuất admin
         </button>
       </aside>
-      <section className="min-w-0">{children}</section>
+      <section className="min-w-0">
+        {adminError && (
+          <div className="mb-4 rounded-xl border border-red-500/50 bg-red-500/15 p-4 text-sm text-red-200">
+            <div className="font-bold">⚠️ Khu admin chưa ghi được vào database</div>
+            <p className="mt-1">{adminError}</p>
+            <p className="mt-1 text-red-200/80">
+              Dữ liệu đang hiển thị là bản local/seed; mọi thao tác sửa sẽ báo lỗi
+              cho tới khi cấu hình xong.
+            </p>
+          </div>
+        )}
+        {children}
+      </section>
     </div>
   );
 }

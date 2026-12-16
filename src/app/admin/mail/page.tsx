@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { uid, useStore } from "@/lib/store";
+import { useStore } from "@/lib/store";
+import { adminMutate } from "@/lib/admin-api";
+import type { MailLog } from "@/lib/types";
 import { AdminTitle, Panel, btnCls, inputCls } from "@/components/admin-ui";
 
 export default function AdminMailPage() {
@@ -9,6 +11,7 @@ export default function AdminMailPage() {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [audience, setAudience] = useState("all");
+  const [testEmail, setTestEmail] = useState("");
   const [log, setLog] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
 
@@ -19,31 +22,32 @@ export default function AdminMailPage() {
   const audienceLabel =
     audience === "all" ? "Tất cả người dùng" : audience === "author" ? "Tác giả" : "Độc giả";
 
-  const send = () => {
+  const send = async () => {
     if (!subject.trim() || !body.trim()) { toast("Nhập tiêu đề và nội dung đã"); return; }
     setSending(true);
-    setLog([`Đang xếp hàng gửi tới ${recipients} người nhận (${audienceLabel})…`]);
-    setTimeout(() => {
-      setLog((l) => [...l, `Đã gửi ${recipients}/${recipients} email (mô phỏng).`]);
-      setSending(false);
-      setState((s) => ({
-        ...s,
-        mailLogs: [
-          {
-            id: uid("mail"), subject, audience: audienceLabel,
-            sentCount: recipients, createdAt: new Date().toISOString().slice(0, 10),
-          },
-          ...s.mailLogs,
-        ],
-      }));
-      toast(`Đã gửi mail thông báo tới ${recipients} người (mô phỏng)`);
+    setLog([testEmail.trim()
+      ? `Đang gửi mail test tới ${testEmail.trim()} qua Resend…`
+      : `Đang gửi tới ${recipients} người nhận (${audienceLabel}) qua Resend…`]);
+    try {
+      const r = await adminMutate<{ mailLog: MailLog; sentCount: number }>("mail.send", {
+        subject, body, audience, testEmail: testEmail.trim() || undefined,
+      });
+      setLog((l) => [...l, `Đã gửi thật ${r.sentCount} email qua Resend và ghi log vào database.`]);
+      setState((s) => ({ ...s, mailLogs: [r.mailLog, ...s.mailLogs] }));
+      toast(`Đã gửi ${r.sentCount} email qua Resend`);
       setSubject(""); setBody("");
-    }, 900);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Lỗi gửi mail";
+      setLog((l) => [...l, `Lỗi: ${msg}`]);
+      toast(msg, "error");
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
     <div className="space-y-5">
-      <AdminTitle sub="Soạn và gửi mail thông báo (mô phỏng — bản thật dùng Resend/SMTP qua hàng đợi).">
+      <AdminTitle sub="Soạn và gửi mail thông báo thật qua Resend. Chưa có người dùng thật thì nhập email nhận test (địa chỉ sandbox chỉ gửi được tới email chủ tài khoản Resend).">
         Gửi mail thông báo
       </AdminTitle>
       <Panel>
@@ -61,6 +65,8 @@ export default function AdminMailPage() {
             onChange={(e) => setSubject(e.target.value)} />
           <textarea className={inputCls} placeholder="Nội dung mail…" rows={5} value={body}
             onChange={(e) => setBody(e.target.value)} />
+          <input className={inputCls} placeholder="Email nhận test (để trống = gửi theo nhóm nhận ở trên)"
+            value={testEmail} onChange={(e) => setTestEmail(e.target.value)} />
         </div>
         <button className={`${btnCls} mt-3`} onClick={send} disabled={sending}>
           {sending ? "Đang gửi…" : "✉️ Gửi mail"}
@@ -74,7 +80,7 @@ export default function AdminMailPage() {
       <Panel>
         <h2 className="mb-2 font-bold">Lịch sử mail đã gửi</h2>
         {state.mailLogs.length === 0 ? (
-          <p className="text-sm text-purple-200/60">Chưa gửi mail nào trong phiên này.</p>
+          <p className="text-sm text-purple-200/60">Chưa có log mail nào trong database.</p>
         ) : (
           <ul className="divide-y divide-purple-500/15 text-sm">
             {state.mailLogs.map((m) => (
