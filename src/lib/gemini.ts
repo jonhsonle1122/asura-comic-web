@@ -150,3 +150,77 @@ export async function testGeminiKey(key: string): Promise<number> {
   await embedTextsWithKey(key, ["kiểm tra kết nối"], "RETRIEVAL_QUERY");
   return Date.now() - start;
 }
+
+/**
+ * Model chat Gemini hiện hành (kiểm chứng 16/12/2026): gemini-2.5-flash
+ * đã deprecated từ 01/12/2026 và bị Google route sang gemini-3.5-flash-lite;
+ * dùng thẳng tên mới, có gói free. Dùng chung khóa Gemini đã cấu hình
+ * (settings.gemini_api_key → env GEMINI_API_KEY) như embedding.
+ */
+export const CHAT_MODEL = "gemini-3.5-flash-lite";
+
+export interface GeminiChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/**
+ * Sinh câu trả lời chat bằng Gemini generateContent (phía server).
+ * Ném Error rõ khi thiếu khóa / Gemini lỗi / hết lượt để nơi gọi
+ * chuyển sang dự phòng (OpenRouter, rồi trả lời cố định).
+ */
+export async function geminiChat(
+  systemPrompt: string,
+  messages: GeminiChatMessage[],
+  opts: { maxOutputTokens?: number } = {},
+): Promise<{ text: string; model: string; ms: number }> {
+  const { key } = await resolveGeminiKey();
+  if (!key) throw new Error(MISSING_GEMINI_KEY_MSG);
+  // Gemini đòi contents luân phiên user/model: gộp các tin cùng vai liên tiếp.
+  const contents: { role: "user" | "model"; parts: { text: string }[] }[] = [];
+  for (const m of messages) {
+    const role = m.role === "assistant" ? "model" : "user";
+    const last = contents[contents.length - 1];
+    if (last && last.role === role) last.parts[0].text += `\n${m.content}`;
+    else contents.push({ role, parts: [{ text: m.content }] });
+  }
+  if (contents.length === 0 || contents[0].role !== "user") {
+    contents.unshift({ role: "user", parts: [{ text: "Chào bạn" }] });
+  }
+  const start = Date.now();
+  let res: Response;
+  try {
+    res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${CHAT_MODEL}:generateContent`,
+      {
+        method: "POST",
+        headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: {
+            maxOutputTokens: opts.maxOutputTokens ?? 700,
+          },
+        }),
+        signal: AbortSignal.timeout(30_000),
+      },
+    );
+  } catch {
+    throw new Error("Không gọi được Gemini (lỗi mạng), thử lại sau.");
+  }
+  const j = (await res.json().catch(() => ({}))) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+    error?: { message?: string };
+  };
+  if (!res.ok) {
+    throw new Error(
+      `Gemini chat lỗi ${res.status}: ${j.error?.message ?? "không rõ nguyên nhân"}`,
+    );
+  }
+  const text = (j.candidates?.[0]?.content?.parts ?? [])
+    .map((p) => p.text ?? "")
+    .join("")
+    .trim();
+  if (!text) throw new Error("Gemini không trả nội dung, thử lại sau.");
+  return { text, model: CHAT_MODEL, ms: Date.now() - start };
+}

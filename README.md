@@ -318,3 +318,21 @@ supabase/
 - Lưu xong panel hiện nút **"Tạo lại embedding cho kho truyện"**
   (`POST /api/admin/embeddings`): nên bấm vì embedding cũ dựa trên mô
   tả cũ, tạo lại để tìm kiếm theo nghĩa + gợi ý cập nhật tóm tắt mới.
+
+## Chatbot gợi ý truyện cho độc giả (16/12/2026)
+
+- **Nút nổi "🤖 Gợi ý truyện"** góc dưới-phải trên mọi trang người dùng
+  (ẩn trong `/admin`): khung chat tông tím tối, câu hỏi mẫu bấm là gửi,
+  thẻ truyện (bìa, tên, rating) bấm sang trang truyện, hội thoại giữ
+  trong `sessionStorage` nên chuyển trang không mất.
+- `POST /api/chatbot {messages}` (tối đa 12 tin gần nhất, mỗi tin
+  ≤500 ký tự; giới hạn 10 tin/phút/IP): truy hồi tối đa 8 truyện ứng
+  viên từ kho thật (published) bằng search-core + embedding Gemini
+  nếu có khóa — danh sách này là nguồn sự thật duy nhất, prompt cấm
+  bịa truyện ngoài danh sách; model kèm mã `[comic:slug]` để server
+  bóc ra thành thẻ truyện, text hiển thị không còn mã thô.
+- Thứ tự sinh câu trả lời: **Gemini chat** (`gemini-3.5-flash-lite`,
+  dùng chung khóa Gemini ở Admin → Cài đặt AI, gói free hào phóng) →
+  **OpenRouter** model admin đã chọn (gói free 50 lượt/ngày với model
+  `:free`) → **dự phòng cố định** liệt kê truyện khớp nhất. Thiếu
+  khóa/hết lượt cả hai vẫn trả lời được, không lỗi giao diện.
