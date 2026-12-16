@@ -16,6 +16,8 @@ export default function AdminComicsPage() {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Comic | null>(null);
   const [aiComic, setAiComic] = useState<Comic | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [form, setForm] = useState({ title: "", authorId: "", categoryId: "", synopsis: "", hue: 262 });
 
   const list = useMemo(
@@ -82,8 +84,10 @@ export default function AdminComicsPage() {
     }
   };
 
+  // Xóa truyện hai bước ngay trên giao diện (không window.confirm —
+  // trình duyệt tự động hóa tự hủy hộp thoại, người dùng thật dễ bấm nhầm).
   const remove = async (c: Comic) => {
-    if (!confirm(`Xóa hẳn truyện “${c.title}” và toàn bộ chương?`)) return;
+    setDeletingId(c.id);
     try {
       await adminMutate("comic.delete", { id: c.id });
       setState((s) => ({
@@ -91,9 +95,12 @@ export default function AdminComicsPage() {
         comics: s.comics.filter((x) => x.id !== c.id),
         chapters: s.chapters.filter((ch) => ch.comicId !== c.id),
       }));
+      setConfirmDeleteId(null);
       toast(`Đã xóa “${c.title}”`);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Lỗi xóa truyện", "error");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -199,7 +206,18 @@ export default function AdminComicsPage() {
                         setAiComic(c);
                         window.scrollTo({ top: 0, behavior: "smooth" });
                       }}>🤖 AI tóm tắt</button>
-                      <button className={btnDanger} onClick={() => remove(c)}>Xóa</button>
+                      {confirmDeleteId === c.id ? (
+                        <>
+                          <button className={btnDanger} disabled={deletingId === c.id}
+                            onClick={() => remove(c)}>
+                            {deletingId === c.id ? "Đang xóa…" : `Chắc chắn xóa “${c.title}” + toàn bộ chương`}
+                          </button>
+                          <button className={btnGhost} disabled={deletingId === c.id}
+                            onClick={() => setConfirmDeleteId(null)}>Hủy</button>
+                        </>
+                      ) : (
+                        <button className={btnDanger} onClick={() => setConfirmDeleteId(c.id)}>Xóa</button>
+                      )}
                     </div>
                   </td>
                 </tr>
