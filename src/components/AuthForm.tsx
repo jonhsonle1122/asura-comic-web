@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getSupabase, hasSupabase } from "@/lib/supabase";
+import { getSupabase, hasSupabase, supabaseAnonKey, supabaseUrl } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { useStore } from "@/lib/store";
 
@@ -15,7 +15,24 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Chỉ hiện nút Google khi Supabase thật sự đã bật Google provider;
+  // chưa bật mà hiện nút thì độc giả bấm vào chỉ gặp lỗi.
+  const [googleEnabled, setGoogleEnabled] = useState(false);
   const isLogin = mode === "login";
+
+  useEffect(() => {
+    if (!hasSupabase || !supabaseUrl || !supabaseAnonKey) return;
+    let cancelled = false;
+    fetch(`${supabaseUrl}/auth/v1/settings`, {
+      headers: { apikey: supabaseAnonKey },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!cancelled) setGoogleEnabled(Boolean(j?.external?.google));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (ready && profile) router.replace("/wallet");
@@ -80,8 +97,8 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
     });
     if (error) {
       toast(
-        `Chưa đăng nhập Google được: ${error.message}. Admin cần bật Google provider trong Supabase Dashboard (Authentication → Providers).`,
-        "error",
+        "Đăng nhập Google chưa mở, bạn dùng email và mật khẩu trước nhé",
+        "warning",
       );
     }
   };
@@ -132,12 +149,14 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
         >
           {busy ? "Đang xử lý…" : isLogin ? "Đăng nhập" : "Đăng ký"}
         </button>
-        <button
-          className="w-full rounded-lg border border-purple-400/40 px-4 py-3 text-sm hover:bg-purple-600/25"
-          onClick={() => void google()}
-        >
-          Tiếp tục với Google
-        </button>
+        {googleEnabled && (
+          <button
+            className="w-full rounded-lg border border-purple-400/40 px-4 py-3 text-sm hover:bg-purple-600/25"
+            onClick={() => void google()}
+          >
+            Tiếp tục với Google
+          </button>
+        )}
         <p className="text-center text-sm text-purple-200/60">
           {isLogin ? (
             <>Chưa có tài khoản? <Link href="/register" className="text-purple-300 underline">Đăng ký</Link></>

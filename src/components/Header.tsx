@@ -163,7 +163,12 @@ export default function Header() {
             <Link href="/bookmarks" className="hidden rounded-lg border border-purple-400/40 px-3 py-2 text-sm hover:bg-purple-600/30 sm:block">
               Bookmarks
             </Link>
-            {authReady && profile ? (
+            {!authReady ? (
+              <span
+                aria-hidden="true"
+                className="h-[38px] w-[92px] animate-pulse rounded-lg border border-purple-400/20 bg-purple-600/10"
+              />
+            ) : profile ? (
               <>
                 <Link href="/wallet" className="rounded-lg border border-amber-400/50 px-3 py-2 text-sm font-semibold text-amber-300 hover:bg-amber-400/15">
                   🪙 {profile.balanceXu.toLocaleString("vi-VN")} xu

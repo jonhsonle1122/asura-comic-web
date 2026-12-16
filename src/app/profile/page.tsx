@@ -459,9 +459,21 @@ export default function ProfilePage() {
                 <span className="font-semibold">{typeLabel[p.type] ?? p.type}</span>
                 {p.comicTitle && <span className="text-purple-200/60">{p.comicTitle}</span>}
                 <span className="text-purple-200/50">{p.createdAt}</span>
-                <span className="ml-auto font-semibold text-amber-300">
-                  {p.amountXu > 0 ? `${p.amountXu.toLocaleString("vi-VN")} xu` : ""}
-                  {p.amountVnd > 0 ? ` · ${p.amountVnd.toLocaleString("vi-VN")}đ` : ""}
+                <span className="ml-auto font-semibold">
+                  {p.amountXu > 0 && (
+                    <span className={p.type === "topup" ? "text-emerald-300" : "text-amber-300"}>
+                      {p.type === "topup" ? "+" : "−"}
+                      {p.amountXu.toLocaleString("vi-VN")} xu
+                    </span>
+                  )}
+                  {p.amountVnd > 0 ? (
+                    <span className="text-purple-200/60">
+                      {p.amountXu > 0 ? " · " : ""}
+                      {p.amountVnd.toLocaleString("vi-VN")}đ
+                    </span>
+                  ) : (
+                    ""
+                  )}
                 </span>
                 <span className="rounded bg-purple-600/30 px-2 py-0.5 text-xs">
                   {statusLabel[p.status] ?? p.status}
