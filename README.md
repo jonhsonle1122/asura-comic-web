@@ -182,6 +182,9 @@ src/
     api/admin/login/         API đăng nhập admin (cookie session)
     api/admin/data/          Nạp dữ liệu admin (service role)
     api/admin/mutate/        Mọi thao tác ghi admin (danh sách trắng action)
+    api/admin/chapter-pages/ Trình sửa trang: list/upload/xóa, replace/,
+                             reorder/, import-source/ (nhập từ MangaDex)
+    api/chapter-pages/       Reader lấy ảnh: trang đã lưu ưu tiên, rồi MangaDex
     api/comments/ ratings/ reactions/   Bình luận, chấm sao, reaction khách
   components/                Header (Ctrl+K), Cover (bìa tự vẽ), ComicCard, admin-ui
   lib/
@@ -197,6 +200,7 @@ supabase/
   schema.sql                 Bảng + RLS (đã gồm vá 16/12/2026)
   seed.sql                   Dữ liệu mẫu
   fix-rls-2026-12-16.sql     Vá RLS chạy riêng trên database đang sống
+  storage-chapter-pages.sql  Tạo bucket chapter-pages (chạy 1 lần trong SQL Editor)
 ```
 
 ## Việc còn thiếu để vận hành thật
@@ -207,10 +211,32 @@ supabase/
   bookmark/lịch sử đọc chuyển lên database.
 - Chống spam bình luận/reaction của khách (rate limit/captcha) trước khi mở
   công khai đông người dùng.
-- Upload ảnh bìa/trang chương vào Supabase Storage (`cover_url`, `chapter_pages.image_url`).
+- Upload ảnh bìa vào Supabase Storage (`cover_url`).
 - Thanh toán thật qua cổng có webhook (chống cộng trùng bằng `payments.gateway_ref`),
   chốt tỉ lệ chia doanh thu (hiện ghi 70/30 là đề xuất).
 - Tool cào MangaDex đã có (thủ công, tối đa 50 chương đầu/lần); còn thiếu:
   cào tiếp các chương sau 50, chạy nền theo lịch (cron/queue) tự cập nhật chương mới.
 - Gửi mail thật qua Resend/SMTP; chat cộng đồng realtime qua Supabase Realtime
   (bảng `chat_messages` đã có sẵn trong schema).
+
+## Trình sửa trang trong chương (16/12/2026)
+
+- Admin → Quản lý chương → nút **Trang** ở mỗi chương: lưới thumbnail các
+  trang đã lưu tại web; tải thêm ảnh (jpg/png/webp/gif/avif, ≤10MB/ảnh,
+  tối đa 100 ảnh/lần, nối tiếp cuối), thay ảnh từng trang, xóa trang
+  (xác nhận hai bước trên giao diện), đổi vị trí bằng ← →.
+- Ảnh lưu ở bucket Supabase Storage `chapter-pages` (public read; ghi/xóa
+  chỉ qua API server + service role sau khi kiểm cookie admin), đường dẫn
+  `{chapterId}/{thứ-tự}-{timestamp}-{random}.{ext}`; dòng trang ở bảng
+  `chapter_pages`, `chapters.page_count` tự cập nhật theo số trang thật.
+  **Cần chạy `supabase/storage-chapter-pages.sql` một lần** trong Supabase
+  SQL Editor để tạo bucket trước khi upload/nhập trang.
+- Chương cào MangaDex: bấm **Nhập trang từ nguồn về web để sửa** — server
+  tải từng ảnh at-home (tối đa 120 trang) upload vào bucket, thay toàn bộ
+  trang đã lưu cũ; lỗi trang nào báo rõ trang đó và không thay đổi gì.
+- Reader ưu tiên trang đã lưu tại web; chương chưa có trang lưu giữ nguyên
+  hành vi cũ (MangaDex at-home / panel mẫu). Khóa Premium hiện là demo phía
+  giao diện: reader chỉ gọi API lấy ảnh khi chương không bị khóa; URL ảnh
+  trong bucket public nên chưa phải khóa thật ở tầng dữ liệu.
+- Giới hạn: chưa kéo-thả sắp xếp (dùng ← →), chưa sửa ảnh hàng loạt,
+  nhập nguồn chưa có thanh tiến trình từng trang.

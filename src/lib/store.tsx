@@ -13,6 +13,7 @@ import {
   seedComics, seedTransactions, seedUsers,
 } from "./seed";
 import { getSupabase, hasSupabase } from "./supabase";
+import { Toaster, toast as sonnerToast } from "sonner";
 
 export interface StoreState {
   comics: Comic[];
@@ -60,8 +61,7 @@ const LS_KEY = "asura-comic-web-state-v1";
 interface StoreApi {
   state: StoreState;
   setState: (fn: (s: StoreState) => StoreState) => void;
-  toast: (msg: string, kind?: "ok" | "error") => void;
-  toasts: { id: number; msg: string; kind: "ok" | "error" }[];
+  toast: (msg: string, kind?: "ok" | "error" | "warning") => void;
 }
 
 const Ctx = createContext<StoreApi | null>(null);
@@ -77,7 +77,6 @@ export const uid = (p: string) =>
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setStateRaw] = useState<StoreState>(seedState);
-  const [toasts, setToasts] = useState<{ id: number; msg: string; kind: "ok" | "error" }[]>([]);
   const loaded = useRef(false);
 
   const setState = useCallback((fn: (s: StoreState) => StoreState) => {
@@ -88,10 +87,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const toast = useCallback((msg: string, kind: "ok" | "error" = "ok") => {
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, msg, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "error" ? 6000 : 3200);
+  const toast = useCallback((msg: string, kind: "ok" | "error" | "warning" = "ok") => {
+    if (kind === "error") sonnerToast.error(msg, { duration: 6000 });
+    else if (kind === "warning") sonnerToast.warning(msg);
+    else sonnerToast.success(msg);
   }, []);
 
   // Khôi phục state local, rồi (nếu có env) thử đọc dữ liệu thật từ Supabase.
@@ -159,20 +158,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const api = useMemo<StoreApi>(
-    () => ({ state, setState, toast, toasts }),
-    [state, setState, toast, toasts],
+    () => ({ state, setState, toast }),
+    [state, setState, toast],
   );
 
   return (
     <Ctx.Provider value={api}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[100] space-y-2">
-        {toasts.map((t) => (
-          <div key={t.id} className={`max-w-sm rounded-lg px-4 py-2 text-sm text-white shadow-lg ${t.kind === "error" ? "bg-red-600" : "bg-purple-600"}`}>
-            {t.msg}
-          </div>
-        ))}
-      </div>
+      <Toaster
+        theme="dark"
+        position="bottom-right"
+        richColors
+        closeButton
+        duration={3500}
+        toastOptions={{
+          style: {
+            background: "#1b1030",
+            border: "1px solid rgba(168, 85, 247, 0.35)",
+            color: "#f3eaff",
+          },
+        }}
+      />
     </Ctx.Provider>
   );
 }

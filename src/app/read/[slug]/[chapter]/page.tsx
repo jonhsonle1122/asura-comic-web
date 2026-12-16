@@ -41,22 +41,40 @@ export default function ReaderPage({
   const [pagesError, setPagesError] = useState<string | null>(null);
   const [pagesRetry, setPagesRetry] = useState(0);
 
+  const internalChapterId = chapter?.id;
+  const premiumLocked =
+    Boolean(chapter?.isPremium) &&
+    !state.unlocked.includes(`${slug}:${chapterNumber}`);
   useEffect(() => {
-    if (!mangadexChapterId) return;
+    if (!internalChapterId || premiumLocked) return;
     let cancelled = false;
     setRealPages(null);
     setPagesError(null);
-    fetch(`/api/chapter-pages?chapterId=${encodeURIComponent(mangadexChapterId)}`)
-      .then(async (res) => {
+    (async () => {
+      try {
+        // Ưu tiên trang đã lưu tại web (trình sửa trang trong admin).
+        const storedRes = await fetch(
+          `/api/chapter-pages?internalChapterId=${encodeURIComponent(internalChapterId)}`,
+        );
+        const stored = await storedRes.json().catch(() => ({ pages: [] }));
+        if (cancelled) return;
+        if (Array.isArray(stored.pages) && stored.pages.length > 0) {
+          setRealPages(stored.pages as string[]);
+          return;
+        }
+        if (!mangadexChapterId) return; // chương mẫu: giữ panel tự vẽ
+        const res = await fetch(
+          `/api/chapter-pages?chapterId=${encodeURIComponent(mangadexChapterId)}`,
+        );
         const j = await res.json();
         if (!res.ok) throw new Error(j.error ?? `Lỗi ${res.status}`);
         if (!cancelled) setRealPages(j.pages as string[]);
-      })
-      .catch((e) => {
+      } catch (e) {
         if (!cancelled) setPagesError(e instanceof Error ? e.message : "Lỗi tải ảnh chương");
-      });
+      }
+    })();
     return () => { cancelled = true; };
-  }, [mangadexChapterId, pagesRetry]);
+  }, [internalChapterId, mangadexChapterId, premiumLocked, pagesRetry]);
   const chapterKey = `${slug}:${chapterNumber}`;
 
   // Nạp bình luận + reaction thật của chương này từ database.
@@ -361,7 +379,7 @@ export default function ReaderPage({
             className={`mx-auto flex ${widthCls} cursor-pointer flex-col ${gapCls} px-2 py-4`}
             onClick={() => setShowControls((v) => !v)}
           >
-            {mangadexChapterId ? (
+            {mangadexChapterId || realPages || pagesError ? (
               pagesError ? (
                 <div className="py-20 text-center">
                   <p className="text-purple-200/80">Không tải được ảnh chương: {pagesError}</p>
@@ -374,7 +392,7 @@ export default function ReaderPage({
                 </div>
               ) : !realPages ? (
                 <p className="py-20 text-center text-purple-200/70">
-                  Đang tải {chapter.pageCount} trang ảnh từ MangaDex…
+                  Đang tải {chapter.pageCount} trang ảnh…
                 </p>
               ) : (
                 realPages.map((src, i) => (

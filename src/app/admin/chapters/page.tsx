@@ -5,12 +5,15 @@ import { uid, useStore } from "@/lib/store";
 import { adminMutate } from "@/lib/admin-api";
 import { AdminTitle, Panel, btnCls, btnDanger, btnGhost, inputCls } from "@/components/admin-ui";
 import type { Chapter } from "@/lib/types";
+import PageEditor from "@/components/page-editor";
 
 export default function AdminChaptersPage() {
   const { state, setState, toast } = useStore();
   const [comicId, setComicId] = useState(state.comics[0]?.id ?? "");
   const [form, setForm] = useState({ title: "", isPremium: false, pageCount: 7 });
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [pagesOpenId, setPagesOpenId] = useState<string | null>(null);
+  const [confirmDeleteChapterId, setConfirmDeleteChapterId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ number: 1, title: "", isPremium: false, pageCount: 7 });
 
   const startEdit = (ch: Chapter) => {
@@ -94,10 +97,10 @@ export default function AdminChaptersPage() {
   };
 
   const removeChapter = async (ch: Chapter) => {
-    if (!confirm(`Xóa chương ${ch.number}?`)) return;
     try {
       await adminMutate("chapter.delete", { id: ch.id });
       setState((s) => ({ ...s, chapters: s.chapters.filter((x) => x.id !== ch.id) }));
+      setConfirmDeleteChapterId(null);
       toast(`Đã xóa chương ${ch.number}`);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Lỗi xóa chương", "error");
@@ -138,8 +141,9 @@ export default function AdminChaptersPage() {
           Thêm chương {nextNumber}
         </button>
         <p className="mt-2 text-xs text-purple-200/50">
-          Bản thật: upload ảnh từng trang vào Supabase Storage, lưu URL vào bảng chapter_pages.
-          Bản demo dùng panel mẫu tự vẽ.
+          Bấm nút “Trang” ở mỗi chương để sửa bên trong: tải ảnh trang lên, thay ảnh,
+          xóa trang, đổi thứ tự. Chương cào MangaDex bấm “Nhập trang từ nguồn về web”
+          trước. Chưa có trang lưu thì chương mẫu dùng panel tự vẽ.
         </p>
       </Panel>
 
@@ -160,10 +164,21 @@ export default function AdminChaptersPage() {
               </span>
               <span className="ml-auto flex gap-1.5">
                 <button className={btnGhost} onClick={() => startEdit(ch)}>Sửa</button>
+                <button className={btnGhost}
+                  onClick={() => setPagesOpenId(pagesOpenId === ch.id ? null : ch.id)}>
+                  Trang
+                </button>
                 <button className={btnGhost} onClick={() => togglePremium(ch)}>
                   {ch.isPremium ? "Mở khóa" : "Khóa Premium"}
                 </button>
-                <button className={btnDanger} onClick={() => removeChapter(ch)}>Xóa</button>
+                {confirmDeleteChapterId === ch.id ? (
+                  <button className={btnDanger} onClick={() => removeChapter(ch)}>
+                    Chắc chắn xóa chương {ch.number}
+                  </button>
+                ) : (
+                  <button className={btnDanger}
+                    onClick={() => setConfirmDeleteChapterId(ch.id)}>Xóa?</button>
+                )}
               </span>
               {editingId === ch.id && (
                 <div className="mt-2 grid w-full gap-3 rounded-lg bg-purple-500/10 p-3 sm:grid-cols-4">
@@ -191,6 +206,20 @@ export default function AdminChaptersPage() {
                     <button className={btnCls} onClick={() => saveEdit(ch)}>Lưu thay đổi</button>
                   </span>
                 </div>
+              )}
+              {pagesOpenId === ch.id && (
+                <PageEditor
+                  chapter={ch}
+                  toast={toast}
+                  onPageCount={(chapterId, count) =>
+                    setState((s) => ({
+                      ...s,
+                      chapters: s.chapters.map((x) =>
+                        x.id === chapterId ? { ...x, pageCount: count } : x,
+                      ),
+                    }))
+                  }
+                />
               )}
             </li>
           ))}

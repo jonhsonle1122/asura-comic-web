@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getChapterPages } from "@/lib/mangadex";
+import { getServiceClient } from "@/lib/supabase-admin";
+import { listStoredPages } from "@/lib/chapter-pages";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +11,25 @@ export const dynamic = "force-dynamic";
  * nên không lưu DB; cache ngắn 5 phút ở CDN/trình duyệt).
  */
 export async function GET(req: Request) {
-  const chapterId = new URL(req.url).searchParams.get("chapterId")?.trim();
+  const params = new URL(req.url).searchParams;
+  // Trang đã lưu tại web (trình sửa trang): ưu tiên hơn nguồn MangaDex.
+  // Reader chỉ gọi khi chương không bị khóa Premium phía giao diện
+  // (khóa Premium hiện là demo phía client, như route MangaDex bên dưới).
+  const internalChapterId = params.get("internalChapterId")?.trim();
+  if (internalChapterId) {
+    const sb = getServiceClient();
+    if (!sb) return NextResponse.json({ pages: [] });
+    try {
+      const stored = await listStoredPages(sb, internalChapterId);
+      return NextResponse.json(
+        { pages: stored.map((p) => p.imageUrl), stored: stored.length > 0 },
+        { headers: { "Cache-Control": "public, max-age=60, s-maxage=60" } },
+      );
+    } catch {
+      return NextResponse.json({ pages: [] });
+    }
+  }
+  const chapterId = params.get("chapterId")?.trim();
   if (!chapterId || !/^[0-9a-f-]{36}$/i.test(chapterId)) {
     return NextResponse.json({ error: "chapterId không hợp lệ" }, { status: 400 });
   }
