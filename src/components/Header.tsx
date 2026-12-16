@@ -25,6 +25,8 @@ export default function Header() {
   const [query, setQuery] = useState("");
   const [genreOpen, setGenreOpen] = useState(false);
   const genreRef = useRef<HTMLDivElement>(null);
+  const [userOpen, setUserOpen] = useState(false);
+  const userRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -32,10 +34,11 @@ export default function Header() {
         e.preventDefault();
         setSearchOpen(true);
       }
-      if (e.key === "Escape") { setSearchOpen(false); setGenreOpen(false); }
+      if (e.key === "Escape") { setSearchOpen(false); setGenreOpen(false); setUserOpen(false); }
     };
     const onClick = (e: MouseEvent) => {
       if (genreRef.current && !genreRef.current.contains(e.target as Node)) setGenreOpen(false);
+      if (userRef.current && !userRef.current.contains(e.target as Node)) setUserOpen(false);
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onClick);
@@ -165,15 +168,55 @@ export default function Header() {
                 <Link href="/wallet" className="rounded-lg border border-amber-400/50 px-3 py-2 text-sm font-semibold text-amber-300 hover:bg-amber-400/15">
                   🪙 {profile.balanceXu.toLocaleString("vi-VN")} xu
                 </Link>
-                <span className="hidden max-w-32 truncate text-sm text-purple-100/85 lg:block" title={profile.email}>
-                  {profile.displayName || profile.email}
-                </span>
-                <button
-                  onClick={() => void signOut()}
-                  className="rounded-lg border border-purple-400/40 px-3 py-2 text-sm hover:bg-purple-600/30"
-                >
-                  Đăng xuất
-                </button>
+                <div className="relative" ref={userRef}>
+                  <button
+                    onClick={() => setUserOpen((v) => !v)}
+                    className="flex items-center gap-2 rounded-lg border border-purple-400/40 py-1.5 pl-1.5 pr-2.5 text-sm hover:bg-purple-600/30"
+                    title={profile.email}
+                  >
+                    {profile.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={profile.avatarUrl}
+                        alt="Ảnh đại diện"
+                        referrerPolicy="no-referrer"
+                        className="h-7 w-7 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-purple-600 text-sm font-black">
+                        {(profile.displayName || profile.email || "?").trim().charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="hidden max-w-32 truncate text-purple-100/85 lg:block">
+                      {profile.displayName || profile.email}
+                    </span>
+                    <span className="text-purple-300/70">▾</span>
+                  </button>
+                  {userOpen && (
+                    <div className="absolute right-0 top-full mt-1 w-48 rounded-xl border border-purple-500/30 bg-[#1b1433] p-2 shadow-xl">
+                      <Link
+                        href="/profile"
+                        onClick={() => setUserOpen(false)}
+                        className="block rounded-lg px-3 py-2 text-sm hover:bg-purple-600/30"
+                      >
+                        👤 Hồ sơ
+                      </Link>
+                      <Link
+                        href="/wallet"
+                        onClick={() => setUserOpen(false)}
+                        className="block rounded-lg px-3 py-2 text-sm hover:bg-purple-600/30"
+                      >
+                        🪙 Ví xu
+                      </Link>
+                      <button
+                        onClick={() => { setUserOpen(false); void signOut(); }}
+                        className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-purple-600/30"
+                      >
+                        Đăng xuất
+                      </button>
+                    </div>
+                  )}
+                </div>
               </>
             ) : (
               <Link href="/login" className="rounded-lg border border-purple-400/40 px-3 py-2 text-sm hover:bg-purple-600/30">

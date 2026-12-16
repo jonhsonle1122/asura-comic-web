@@ -205,6 +205,7 @@ supabase/
   storage-chapter-pages.sql  Tạo bucket chapter-pages (chạy 1 lần trong SQL Editor)
   add-embedding.sql          Thêm cột embedding cho tìm kiếm AI (chạy 1 lần)
   premium-flow.sql           Cột/settings flow Premium ví xu (chạy 1 lần)
+  add-profile.sql            Cột avatar_url cho trang hồ sơ độc giả (chạy 1 lần)
 ```
 
 ## Việc còn thiếu để vận hành thật
@@ -388,3 +389,28 @@ supabase/
      `https://asura-comic-web.vercel.app/**` (và Site URL cùng domain)
      trong Authentication → URL Configuration.
   3. Admin → Doanh thu nhập ngân hàng nhận VietQR + kiểm tra giá xu.
+
+## Trang hồ sơ độc giả `/profile` (16/12/2026)
+
+- Chưa đăng nhập vào `/profile` hiện màn dẫn đăng nhập. Đã đăng nhập:
+  xem/sửa **tên hiển thị** (≤50 ký tự), email chỉ xem, vai trò, số dư xu
+  + nút sang `/wallet`.
+- **Ảnh đại diện**: upload jpg/png/webp ≤2MB lên bucket `chapter-pages`
+  thư mục `avatars/{userId}/...` qua `POST /api/me/avatar` (service role,
+  xóa file cũ), hoặc dán URL `https://...` qua `PATCH /api/me/profile`;
+  `DELETE /api/me/avatar` xóa về chữ cái đầu mặc định. Header hiện avatar
+  (thay chữ cái đầu), bấm tên/avatar mở menu Hồ sơ / Ví xu / Đăng xuất.
+- **Đổi mật khẩu** ngay trong trang (Supabase Auth `updateUser` phía
+  client, nhập mới + xác nhận).
+- Mục **Chương đã mở khóa** lấy từ `chapter_unlocks` kèm tên truyện/chương
+  bấm vào đọc; mục **Truyện đang đọc / Bookmark** lấy từ localStorage của
+  máy hiện tại (chưa đồng bộ tài khoản, trang ghi rõ); **giao dịch xu gần
+  đây** rút gọn + link `/wallet` xem đầy đủ.
+- API: `GET/PATCH /api/me/profile`, `POST/DELETE /api/me/avatar` đều xác
+  thực Bearer <redacted>; PATCH chỉ nhận `displayName`/`avatarUrl`,
+  gửi kèm `role`/`balanceXu`/`locked`/`email` là 400 (trigger DB cũng chặn
+  tự sửa cột nhạy cảm).
+- **Cần chạy một lần:** `supabase/add-profile.sql` trong Supabase SQL
+  Editor để thêm cột `profiles.avatar_url` (`display_name` đã có từ
+  schema gốc; `schema.sql` đã cập nhật tương ứng cho cài mới). Chưa chạy
+  thì sửa tên vẫn được, lưu avatar báo lỗi kèm nhắc chạy file này.

@@ -82,6 +82,7 @@ export interface ReaderProfile {
   id: string;
   email: string;
   displayName: string;
+  avatarUrl: string;
   role: string;
   locked: boolean;
   balanceXu: number;
@@ -91,6 +92,7 @@ export const mapProfile = (r: Record<string, unknown>): ReaderProfile => ({
   id: String(r.id),
   email: String(r.email ?? ""),
   displayName: String(r.display_name ?? ""),
+  avatarUrl: String(r.avatar_url ?? ""),
   role: String(r.role ?? "reader"),
   locked: Boolean(r.locked),
   balanceXu: Number(r.balance_xu ?? 0),

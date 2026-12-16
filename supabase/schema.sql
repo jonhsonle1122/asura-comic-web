@@ -11,6 +11,7 @@ create extension if not exists pgcrypto;
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text not null default '',
+  avatar_url text,                        -- ảnh đại diện (bucket chapter-pages/avatars/... hoặc URL ngoài)
   email text,
   role text not null default 'reader' check (role in ('reader', 'author', 'admin')),
   locked boolean not null default false,
