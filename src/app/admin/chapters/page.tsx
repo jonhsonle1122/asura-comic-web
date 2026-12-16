@@ -9,6 +9,33 @@ export default function AdminChaptersPage() {
   const { state, setState, toast } = useStore();
   const [comicId, setComicId] = useState(state.comics[0]?.id ?? "");
   const [form, setForm] = useState({ title: "", isPremium: false, pageCount: 7 });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({ number: 1, title: "", isPremium: false, pageCount: 7 });
+
+  const startEdit = (ch: Chapter) => {
+    setEditingId(ch.id);
+    setEditForm({ number: ch.number, title: ch.title, isPremium: ch.isPremium, pageCount: ch.pageCount });
+  };
+
+  const saveEdit = (ch: Chapter) => {
+    const updated: Chapter = {
+      ...ch,
+      number: Math.max(1, Math.floor(editForm.number) || ch.number),
+      title: editForm.title.trim() || `Chương ${editForm.number}`,
+      isPremium: editForm.isPremium,
+      pageCount: Math.max(1, Math.floor(editForm.pageCount) || ch.pageCount),
+    };
+    setState((s) => ({
+      ...s,
+      chapters: s.chapters.map((x) => (x.id === ch.id ? updated : x)),
+    }));
+    setEditingId(null);
+    toast(`Đã sửa chương ${updated.number}`);
+    syncSupabase((sb) => sb.from("chapters").update({
+      number: updated.number, title: updated.title,
+      is_premium: updated.isPremium, page_count: updated.pageCount,
+    }).eq("id", ch.id));
+  };
 
   const comic = state.comics.find((c) => c.id === comicId);
   const chapters = useMemo(
@@ -96,6 +123,7 @@ export default function AdminChaptersPage() {
                 {ch.views.toLocaleString("vi-VN")} lượt đọc · {ch.createdAt}
               </span>
               <span className="ml-auto flex gap-1.5">
+                <button className={btnGhost} onClick={() => startEdit(ch)}>Sửa</button>
                 <button className={btnGhost} onClick={() => {
                   setState((s) => ({
                     ...s,
@@ -114,6 +142,33 @@ export default function AdminChaptersPage() {
                   syncSupabase((sb) => sb.from("chapters").delete().eq("id", ch.id));
                 }}>Xóa</button>
               </span>
+              {editingId === ch.id && (
+                <div className="mt-2 grid w-full gap-3 rounded-lg bg-purple-500/10 p-3 sm:grid-cols-4">
+                  <label className="text-sm">Số chương
+                    <input type="number" min={1} className={`${inputCls} mt-1 w-full`}
+                      value={editForm.number}
+                      onChange={(e) => setEditForm({ ...editForm, number: Number(e.target.value) })} />
+                  </label>
+                  <label className="text-sm sm:col-span-2">Tiêu đề chương
+                    <input className={`${inputCls} mt-1 w-full`} value={editForm.title}
+                      onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} />
+                  </label>
+                  <label className="text-sm">Số trang mẫu
+                    <input type="number" min={1} max={50} className={`${inputCls} mt-1 w-full`}
+                      value={editForm.pageCount}
+                      onChange={(e) => setEditForm({ ...editForm, pageCount: Number(e.target.value) })} />
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={editForm.isPremium}
+                      onChange={(e) => setEditForm({ ...editForm, isPremium: e.target.checked })} />
+                    Khóa Premium chương này
+                  </label>
+                  <span className="flex gap-1.5 sm:col-span-3 sm:justify-end">
+                    <button className={btnGhost} onClick={() => setEditingId(null)}>Hủy</button>
+                    <button className={btnCls} onClick={() => saveEdit(ch)}>Lưu thay đổi</button>
+                  </span>
+                </div>
+              )}
             </li>
           ))}
           {chapters.length === 0 && <li className="py-4 text-purple-200/60">Truyện chưa có chương nào.</li>}
