@@ -20,6 +20,7 @@ const MENU = [
   { href: "/admin/crawl", label: "🕷️ Tool cào truyện" },
   { href: "/admin/mail", label: "✉️ Gửi mail" },
   { href: "/admin/revenue", label: "💰 Doanh thu" },
+  { href: "/admin/ai-settings", label: "🤖 Cài đặt AI" },
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {

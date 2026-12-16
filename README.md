@@ -262,8 +262,14 @@ supabase/
   1. Chạy `supabase/add-embedding.sql` một lần trong Supabase SQL Editor
      (thêm cột `comics.embedding` jsonb + `embedding_updated_at`).
   2. Lấy khóa Gemini miễn phí tại https://aistudio.google.com/apikey,
-     gắn `GEMINI_API_KEY` vào Vercel → Settings → Environment Variables
-     (chỉ phía server, không có tiền tố NEXT_PUBLIC_) rồi Redeploy.
+     dán vào **Admin → Cài đặt AI** rồi bấm Lưu khóa (tự test khóa thật
+     trước khi lưu, đổi khóa có hiệu lực ngay, không cần deploy lại).
+     Khóa lưu ở `settings.gemini_api_key` trong database — policy
+     `settings_public_read` chỉ cho anon đọc 2 key công khai
+     (`revenue_split`, `premium_chapter_price_vnd`) nên khóa này anon
+     không đọc được; chỉ API server (service role) đọc/ghi, admin chỉ
+     thấy 4 ký tự cuối. Biến môi trường `GEMINI_API_KEY` trên Vercel
+     vẫn dùng được làm dự phòng khi database chưa có khóa.
   3. Admin → Tool cào truyện → **Tạo embedding AI cho kho truyện**
      (nhúng tiêu đề + thể loại + tác giả + mô tả bằng
      `gemini-embedding-001`, 768 chiều, tối đa 100 truyện/lần; truyện

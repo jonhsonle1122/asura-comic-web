@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   if (!(await isAdminRequest(req))) {
     return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
   }
-  if (!hasGeminiKey()) {
+  if (!(await hasGeminiKey())) {
     return NextResponse.json({ error: MISSING_GEMINI_KEY_MSG }, { status: 500 });
   }
   const sb = getServiceClient();

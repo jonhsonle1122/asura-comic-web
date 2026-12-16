@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   let queryEmbedding: number[] | null = null;
   let mode: "semantic" | "keyword" = "keyword";
   const anyEmbedding = items.some((i) => i.embedding?.length);
-  if (hasGeminiKey() && anyEmbedding) {
+  if ((await hasGeminiKey()) && anyEmbedding) {
     try {
       [queryEmbedding] = await embedTexts([query], "RETRIEVAL_QUERY");
       mode = "semantic";
