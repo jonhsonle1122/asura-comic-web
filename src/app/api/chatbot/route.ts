@@ -3,6 +3,7 @@ import { loadCatalog } from "@/lib/catalog";
 import { embedTexts, geminiChat, hasGeminiKey } from "@/lib/gemini";
 import { chatCompletion } from "@/lib/openrouter";
 import { rankSearch, type SearchableComic } from "@/lib/search-core";
+import { fixChatbotReply } from "@/lib/chatbot-reply";
 
 export const dynamic = "force-dynamic";
 
@@ -149,8 +150,10 @@ export async function POST(req: Request) {
     "Nhiệm vụ: dựa vào gu độc giả mô tả, gợi ý 2–4 truyện hợp nhất TRONG DANH SÁCH ỨNG VIÊN dưới đây, " +
     "mỗi truyện kèm đúng 1 câu lý do vì sao hợp gu. Không spoil nội dung/kết truyện.\n" +
     "TUYỆT ĐỐI chỉ nhắc truyện có trong danh sách ứng viên, không bịa tên truyện ngoài danh sách. " +
+    "Tên truyện phải chép ĐÚNG TỪNG CHỮ, đúng dấu như trong danh sách, không tự sửa hay viết tắt. " +
     "Mỗi lần nhắc một truyện, viết tên truyện rồi kèm ngay mã của nó dạng [comic:slug] " +
-    "(ví dụ: Võ Lâm Chí Tôn [comic:vo-lam-chi-ton]).\n" +
+    "trước dấu hai chấm/số chương (ví dụ: 1. Võ Lâm Chí Tôn [comic:vo-lam-chi-ton]: lý do). " +
+    "Truyện nào nhắc trong lời cũng phải có mã, không nhắc truyện mà thiếu mã.\n" +
     "Nếu gu chưa rõ, gợi ý trước 2 truyện rồi hỏi thêm một câu về thể loại/phong cách muốn đọc. " +
     "Nếu độc giả hỏi ngoài chủ đề truyện, khéo léo đưa về gợi ý truyện. " +
     "Trả lời tối đa khoảng 150 chữ, không dùng markdown tiêu đề.\n\n" +
@@ -177,18 +180,17 @@ export async function POST(req: Request) {
 
   let mentioned: SearchableComic[] = [];
   if (reply) {
-    const seen = new Set<string>();
-    for (const m of reply.matchAll(/\[comic:([a-z0-9-]+)\]/gi)) {
-      const item = bySlug.get(m[1].toLowerCase());
-      if (item && !seen.has(item.comic.slug)) {
-        seen.add(item.comic.slug);
-        mentioned.push(item);
-      }
-    }
-    reply = reply
-      .replace(/\s*\[comic:[a-z0-9-]+\]/gi, "")
-      .replace(/[ \t]{2,}/g, " ")
-      .trim();
+    // Sửa tên truyện viết sai dấu về tên đúng trong kho và lấy đúng
+    // các truyện được nhắc (qua mã hoặc qua tên) theo thứ tự lời văn,
+    // để thẻ kèm theo không thừa/thiếu so với câu trả lời.
+    const fixed = fixChatbotReply(
+      reply,
+      candidates.map((i) => ({ slug: i.comic.slug, title: i.comic.title })),
+    );
+    reply = fixed.reply;
+    mentioned = fixed.mentionedSlugs
+      .map((slug) => bySlug.get(slug))
+      .filter((x): x is SearchableComic => Boolean(x));
   }
   if (!reply) {
     provider = "fallback";
@@ -199,7 +201,9 @@ export async function POST(req: Request) {
       ". Bạn bấm vào thẻ truyện bên dưới để đọc thử nhé. Muốn gu khác (hành động, ngôn tình, tu tiên...) cứ nhắn mình!";
     mentioned = top;
   }
-  if (mentioned.length === 0) mentioned = candidates.slice(0, 4);
+  // Model trả lời mà không nhắc truyện nào nhận diện được: kèm 2 ứng
+  // viên khớp nhất thay vì 4 thẻ thừa không liên quan lời văn.
+  if (mentioned.length === 0) mentioned = candidates.slice(0, 2);
 
   return NextResponse.json({
     ok: true,
