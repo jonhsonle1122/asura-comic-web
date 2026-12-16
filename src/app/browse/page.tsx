@@ -139,9 +139,15 @@ function BrowseInner() {
             <option value="title">Tên A–Z</option>
           </select>
         </label>
-        <span className="text-sm text-purple-300">{results.length} kết quả</span>
+        <span className="text-sm text-purple-300">{state.source === "seed" ? "Đang tải…" : `${results.length} kết quả`}</span>
       </div>
-      {results.length === 0 ? (
+      {state.source === "seed" ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6" aria-busy="true">
+          {Array.from({ length: 12 }).map((_, i) => (
+            <div key={i} className="aspect-[3/4] animate-pulse rounded-xl bg-purple-300/15" />
+          ))}
+        </div>
+      ) : results.length === 0 ? (
         <p className="rounded-xl border border-dashed border-purple-500/40 p-8 text-center text-purple-200/70">
           Không có truyện nào khớp bộ lọc.
         </p>

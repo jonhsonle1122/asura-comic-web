@@ -63,6 +63,16 @@ const seedState: StoreState = {
   source: "seed",
 };
 
+// Đã cấu hình Supabase thì trạng thái đầu là RỖNG + đang tải (source "seed"
+// = đang chờ dữ liệu thật), tuyệt đối không render truyện seed mẫu thoáng qua.
+// Seed mẫu chỉ dùng khi thật sự không cấu hình Supabase (chạy thử local).
+const loadingState: StoreState = {
+  ...seedState,
+  comics: [], chapters: [], authors: [], categories: [],
+  users: [], announcements: [], transactions: [], comments: [],
+};
+const initialState: StoreState = hasSupabase ? loadingState : seedState;
+
 const LS_KEY = "asura-comic-web-state-v1";
 
 interface StoreApi {
@@ -83,7 +93,7 @@ export const uid = (p: string) =>
   `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setStateRaw] = useState<StoreState>(seedState);
+  const [state, setStateRaw] = useState<StoreState>(initialState);
   const loaded = useRef(false);
 
   const setState = useCallback((fn: (s: StoreState) => StoreState) => {
@@ -106,7 +116,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loaded.current = true;
     try {
       const raw = localStorage.getItem(LS_KEY);
-      if (raw) setStateRaw({ ...seedState, ...JSON.parse(raw) });
+      if (raw) {
+        const saved = JSON.parse(raw) as Partial<StoreState>;
+        if (hasSupabase) {
+          // Chỉ khôi phục sở thích người dùng; danh mục truyện luôn lấy từ
+          // Supabase (bản lưu cũ có thể chứa truyện seed mẫu).
+          setStateRaw((prev) => ({
+            ...prev,
+            bookmarks: saved.bookmarks ?? prev.bookmarks,
+            history: saved.history ?? prev.history,
+            readChapters: saved.readChapters ?? prev.readChapters,
+            myRatings: saved.myRatings ?? prev.myRatings,
+            reactions: saved.reactions ?? prev.reactions,
+          }));
+        } else {
+          setStateRaw({ ...seedState, ...saved });
+        }
+      }
     } catch { /* ignore */ }
 
     const markUnavailable = () =>
@@ -124,7 +150,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           sb.from("categories").select("*"),
           sb.from("authors").select("*"),
         ]);
-        if (comics.error || !comics.data?.length) { markUnavailable(); return; } // giữ seed
+        if (comics.error || !comics.data?.length) { markUnavailable(); return; } // đã cấu hình thì giữ rỗng, không đổ seed mẫu
         setStateRaw((prev) => ({
           ...prev,
           source: "supabase",
@@ -160,7 +186,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               }))
             : prev.authors,
         }));
-      } catch { markUnavailable(); /* giữ seed */ }
+      } catch { markUnavailable(); }
     })();
   }, []);
 

@@ -57,13 +57,38 @@ export default function HomePage() {
     .map(([comicId, chapter]) => ({ comic: published.find((c) => c.id === comicId), chapter }))
     .filter((x) => x.comic);
 
+  // Đang chờ dữ liệu thật từ Supabase: skeleton, không hiện truyện mẫu.
+  if (state.source === "seed") {
+    return (
+      <div className="space-y-10" aria-busy="true">
+        <section className="rounded-2xl bg-gradient-to-r from-purple-800 via-purple-700 to-indigo-800 p-6">
+          <h1 className="text-2xl font-black">Đọc truyện tranh mỗi ngày</h1>
+          <p className="mt-1 text-purple-100/80">Đang tải truyện…</p>
+          <div className="mt-5 flex gap-3 overflow-hidden pb-1">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="aspect-[3/4] w-28 shrink-0 animate-pulse rounded-xl bg-purple-300/20" />
+            ))}
+          </div>
+        </section>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          {Array.from({ length: 12 }).map((_, i) => (
+            <div key={i} className="space-y-2">
+              <div className="aspect-[3/4] animate-pulse rounded-xl bg-purple-300/15" />
+              <div className="h-4 animate-pulse rounded bg-purple-300/15" />
+              <div className="h-3 w-2/3 animate-pulse rounded bg-purple-300/10" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-10">
       <section className="rounded-2xl bg-gradient-to-r from-purple-800 via-purple-700 to-indigo-800 p-6">
         <h1 className="text-2xl font-black">Đọc truyện tranh mỗi ngày</h1>
         <p className="mt-1 text-purple-100/80">
-          {published.length} truyện đang phát hành · cập nhật chương mới 19:00 hằng ngày ·
-          nguồn dữ liệu: {state.source === "supabase" ? "Supabase" : "seed mẫu (chưa cấu hình Supabase)"}
+          {published.length} truyện đang phát hành · cập nhật chương mới 19:00 hằng ngày
         </p>
         <div className="no-scrollbar mt-5 flex gap-3 overflow-x-auto pb-1">
           {trending.map((c) => (
