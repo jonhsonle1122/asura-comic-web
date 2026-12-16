@@ -278,3 +278,25 @@ supabase/
 - Giới hạn: câu tìm tối đa 200 ký tự; embedding lưu jsonb và so cosine
   phía server (kho vài nghìn truyện vẫn ổn, lớn hơn nên chuyển pgvector);
   chưa có khóa thì nhãn AI không xuất hiện và gợi ý đi theo thể loại.
+
+## OpenRouter — một khóa gọi nhiều model (16/12/2026)
+
+- **Admin → Cài đặt AI → thẻ OpenRouter**: dán khóa lấy tại
+  https://openrouter.ai/keys, lưu sẽ tự test thật với OpenRouter trước
+  (khóa sai không lưu), khóa lưu ở `settings.openrouter_api_key` —
+  policy `settings_public_read` không cho anon đọc, chỉ API server
+  (service role) đọc/ghi, admin chỉ thấy 4 ký tự cuối. Biến môi trường
+  `OPENROUTER_API_KEY` trên Vercel là dự phòng khi database chưa có khóa.
+- **Chọn model**: danh sách tải thật từ OpenRouter
+  (`GET /api/v1/models`, cache server ~1 giờ, không cần khóa để xem),
+  tìm theo tên/id, lọc "Chỉ model miễn phí", hiện giá mỗi 1M token +
+  context length. Model đã chọn lưu ở `settings.openrouter_model`;
+  chưa chọn thì mặc định động là model `:free` đầu tiên (ưu tiên
+  `google/gemma...:free`) trong danh sách tải về.
+- **Thử model**: gửi một câu chào ngắn bằng khóa + model đã chọn, hiện
+  câu trả lời và thời gian phản hồi.
+- Gói free: model `:free` giới hạn 50 lượt/ngày, 20 lượt/phút; nạp từ
+  10 đô credit lên 1.000 lượt/ngày. Phần embedding tìm kiếm vẫn dùng
+  Gemini (miễn phí hào phóng hơn); OpenRouter dành cho tính năng AI chữ
+  sau này (tóm tắt, gắn thẻ...) qua `chatCompletion()` trong
+  `src/lib/openrouter.ts`.
