@@ -204,19 +204,22 @@ supabase/
   fix-rls-2026-12-16.sql     Vá RLS chạy riêng trên database đang sống
   storage-chapter-pages.sql  Tạo bucket chapter-pages (chạy 1 lần trong SQL Editor)
   add-embedding.sql          Thêm cột embedding cho tìm kiếm AI (chạy 1 lần)
+  premium-flow.sql           Cột/settings flow Premium ví xu (chạy 1 lần)
 ```
 
 ## Việc còn thiếu để vận hành thật
 
-- Đăng nhập người dùng thật (Supabase Auth email/Google) thay cho trạng thái local;
-  admin chuyển sang kiểm tra `profiles.role='admin'` thay cho mật khẩu chung.
-  Khi có đăng nhập: chấm sao/reaction gắn `user_id` thật để chống chấm trùng,
-  bookmark/lịch sử đọc chuyển lên database.
+- Đăng nhập độc giả Supabase Auth + ví xu + mở khóa Premium trừ xu đã có
+  (mục Flow Premium thật cuối file). Còn thiếu: admin chuyển sang kiểm tra
+  `profiles.role='admin'` thay cho mật khẩu chung; chấm sao/reaction gắn
+  `user_id` thật để chống chấm trùng; bookmark/lịch sử đọc lên database.
 - Chống spam bình luận/reaction của khách (rate limit/captcha) trước khi mở
   công khai đông người dùng.
 - Upload ảnh bìa vào Supabase Storage (`cover_url`).
-- Thanh toán thật qua cổng có webhook (chống cộng trùng bằng `payments.gateway_ref`),
-  chốt tỉ lệ chia doanh thu (hiện ghi 70/30 là đề xuất).
+- Nạp xu hiện VietQR duyệt tay; thanh toán tự động qua cổng/webhook ngân
+  hàng (chống cộng trùng bằng `payments.gateway_ref`) và chốt tỉ lệ chia
+  doanh thu (hiện ghi 70/30 là đề xuất) là đợt sau. Bucket ảnh Premium
+  chuyển private + signed URL để khóa tuyệt đối tầng dữ liệu.
 - Tool cào MangaDex đã có (thủ công, tối đa 50 chương đầu/lần); còn thiếu:
   cào tiếp các chương sau 50, chạy nền theo lịch (cron/queue) tự cập nhật chương mới.
 - Gửi mail thật qua Resend/SMTP; chat cộng đồng realtime qua Supabase Realtime
@@ -336,3 +339,52 @@ supabase/
   **OpenRouter** model admin đã chọn (gói free 50 lượt/ngày với model
   `:free`) → **dự phòng cố định** liệt kê truyện khớp nhất. Thiếu
   khóa/hết lượt cả hai vẫn trả lời được, không lỗi giao diện.
+
+## Flow Premium thật: đăng nhập + ví xu + mở khóa trừ xu (16/12/2026)
+
+- **Đăng nhập độc giả** Supabase Auth: `/login`, `/register` (email + mật
+  khẩu, nút Google sẵn sàng phía client). Header hiện tên + số dư xu +
+  đăng xuất khi đã đăng nhập. Lần đầu đăng nhập, `POST /api/me/bootstrap`
+  tạo dòng `profiles` phía server (role `reader`, 0 xu) — client không
+  tự ghi role/balance (trigger RLS cũng chặn). `GET /api/me` trả hồ sơ +
+  chương đã mở khóa.
+- **Ví xu** `/wallet`: số dư, lịch sử giao dịch của mình, gói nạp đề xuất
+  10.000đ=100 xu / 20.000đ=220 / 50.000đ=600 / 100.000đ=1.300 (admin sửa
+  trong settings `topup_packages`). Chọn gói → `POST /api/wallet` tạo yêu
+  cầu nạp (`payments` topup pending, mã nội dung chuyển khoản duy nhất
+  `NAPXU-{mã ngắn}` ở `gateway_ref`) → hiện **VietQR**
+  (`img.vietqr.io`) theo ngân hàng admin cấu hình.
+- **Cấu hình Premium** ở Admin → Doanh thu: giá mở khóa 1 chương (mặc
+  định **10 xu**, settings `premium_chapter_price_xu`) + mã BIN / số tài
+  khoản / chủ tài khoản nhận VietQR (settings `bank_bin`, `bank_account`,
+  `bank_holder` — để trống sẵn, admin tự nhập, không ghi tài khoản thật
+  vào code). Chưa nhập ngân hàng thì ví xu báo rõ chưa hiện mã QR được.
+- **Duyệt nạp tay**: Admin → Doanh thu → "Yêu cầu nạp xu chờ duyệt" đối
+  chiếu sao kê theo nội dung `NAPXU-…`, bấm Duyệt (xác nhận hai bước) →
+  cộng xu đúng một lần (chống duyệt hai lần bằng update có điều kiện
+  `status='pending'`), hoặc Từ chối.
+- **Mở khóa trừ xu** `POST /api/unlock {chapterId}` (Bearer token): đã mở
+  thì không trừ lại; kiểm số dư, trừ xu bằng update có điều kiện chống
+  đua, ghi `chapter_unlocks` (PK user+chapter; lỗi thì hoàn xu),
+  `payments` unlock + `revenues` chia tác giả theo `revenue_split`
+  (70/30 đề xuất, quy đổi 1 xu ≈ 100đ). Thiếu xu → 402 kèm số dư/giá,
+  reader dẫn sang `/wallet`; chưa đăng nhập → 401 dẫn đăng nhập. Reader
+  bỏ hẳn mở khóa demo localStorage: chương Premium hiện giá xu + số dư,
+  mở xong đọc ngay, đã mở đọc được trên mọi máy.
+- **Khóa ảnh Premium tầng dữ liệu**: `GET /api/chapter-pages` với chương
+  Premium bắt buộc cookie admin hoặc Bearer token của độc giả đã mở khóa
+  mới trả ảnh (cả trang đã lưu lẫn MangaDex at-home), chưa mở → 403
+  không trả URL. **Giới hạn còn lại:** bucket `chapter-pages` vẫn public
+  nên ai có URL trực tiếp của trang đã lưu vẫn xem được; khóa tuyệt đối
+  cần bucket private + signed URL (đợt sau).
+- **Cần làm một lần khi triển khai:**
+  1. Chạy `supabase/premium-flow.sql` trong Supabase SQL Editor (cột
+     `amount_xu`, settings mặc định giá xu/gói nạp, policy đọc của chính
+     mình; chạy lại an toàn).
+  2. Supabase Dashboard → Authentication: bật Email provider (cân nhắc tắt
+     "Confirm email" nếu muốn đăng ký xong dùng ngay; bật thì độc giả phải
+     bấm link xác nhận trong email). Muốn đăng nhập Google: bật Google
+     provider, điền Client ID/Secret từ Google Cloud, thêm Redirect URL
+     `https://asura-comic-web.vercel.app/**` (và Site URL cùng domain)
+     trong Authentication → URL Configuration.
+  3. Admin → Doanh thu nhập ngân hàng nhận VietQR + kiểm tra giá xu.

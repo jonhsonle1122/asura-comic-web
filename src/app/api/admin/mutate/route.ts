@@ -259,6 +259,27 @@ const ACTIONS: Record<
   /* ---------- Doanh thu / rút tiền ---------- */
   "revenue.withdrawApprove": async (sb, p) => decideWithdraw(sb, p, "done"),
   "revenue.withdrawReject": async (sb, p) => decideWithdraw(sb, p, "rejected"),
+  "revenue.topupApprove": async (sb, p) => decideTopup(sb, p, true),
+  "revenue.topupReject": async (sb, p) => decideTopup(sb, p, false),
+  // Cấu hình Premium: giá mở khóa (xu) + ngân hàng nhận VietQR nạp xu.
+  "settings.updatePremium": async (sb, p) => {
+    const priceXu = intOf(p, "priceXu", 1, 100000);
+    const bankBin = str(p, "bankBin", 20, false);
+    const bankAccount = str(p, "bankAccount", 40, false);
+    const bankHolder = str(p, "bankHolder", 100, false);
+    if ((bankBin && !/^\d{6}$/.test(bankBin)) || (bankAccount && !/^[0-9A-Za-z]+$/.test(bankAccount))) {
+      throw new ApiError("Mã BIN ngân hàng phải 6 chữ số, số tài khoản chỉ gồm chữ/số");
+    }
+    const rows = [
+      { key: "premium_chapter_price_xu", value: priceXu },
+      { key: "bank_bin", value: bankBin },
+      { key: "bank_account", value: bankAccount },
+      { key: "bank_holder", value: bankHolder },
+    ].map((r) => ({ ...r, updated_at: new Date().toISOString() }));
+    const { error } = await sb.from("settings").upsert(rows, { onConflict: "key" });
+    check(error, "lưu cấu hình Premium");
+    return { priceXu, bankBin, bankAccount, bankHolder };
+  },
 
   /* ---------- Mail (mô phỏng gửi, chỉ ghi log thật) ---------- */
   "mail.send": async (sb, p) => {
@@ -339,6 +360,67 @@ async function decideWithdraw(
     throw new ApiError("Không tìm thấy yêu cầu rút tiền đang chờ duyệt", 404);
   }
   return {};
+}
+
+/**
+ * Duyệt/từ chối yêu cầu nạp xu (VietQR admin duyệt tay).
+ * Chống duyệt hai lần: chỉ chuyển trạng thái khi còn pending (update có
+ * điều kiện status='pending'), cộng xu đúng một lần theo amount_xu.
+ */
+async function decideTopup(
+  sb: SupabaseClient, p: Payload, approve: boolean,
+): Promise<Record<string, unknown>> {
+  const id = idOf(p);
+  if (!UUID_RE.test(id)) {
+    throw new ApiError("Giao dịch này chưa có trong database (dữ liệu mẫu)", 400);
+  }
+  const { data: payment, error: readErr } = await sb
+    .from("payments")
+    .select("id, user_id, amount_xu, status, type")
+    .eq("id", id)
+    .maybeSingle();
+  check(readErr, "đọc yêu cầu nạp xu");
+  if (!payment || payment.type !== "topup") {
+    throw new ApiError("Không tìm thấy yêu cầu nạp xu", 404);
+  }
+  if (payment.status !== "pending") {
+    throw new ApiError("Yêu cầu này đã được xử lý rồi", 409);
+  }
+  const { data: updated, error: updErr } = await sb
+    .from("payments")
+    .update({ status: approve ? "done" : "rejected" })
+    .eq("id", id).eq("type", "topup").eq("status", "pending")
+    .select("id");
+  check(updErr, "duyệt nạp xu");
+  if (!updated?.length) {
+    throw new ApiError("Yêu cầu này vừa được xử lý ở nơi khác", 409);
+  }
+  if (!approve) return { status: "rejected" };
+  const xu = Number(payment.amount_xu ?? 0);
+  if (!payment.user_id || xu <= 0) {
+    throw new ApiError("Yêu cầu nạp thiếu người dùng/số xu", 400);
+  }
+  // Cộng xu có điều kiện chống đua số dư (đọc lại tối đa 3 lần).
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data: prof, error: profErr } = await sb
+      .from("profiles")
+      .select("balance_xu")
+      .eq("id", payment.user_id)
+      .single();
+    check(profErr, "đọc số dư người dùng");
+    const balance = Number(prof?.balance_xu ?? 0);
+    const { data: credited, error: creditErr } = await sb
+      .from("profiles")
+      .update({ balance_xu: balance + xu })
+      .eq("id", payment.user_id)
+      .eq("balance_xu", balance)
+      .select("balance_xu");
+    check(creditErr, "cộng xu");
+    if (credited?.length) {
+      return { status: "done", creditedXu: xu, balanceXu: Number(credited[0].balance_xu) };
+    }
+  }
+  throw new ApiError("Số dư thay đổi liên tục, kiểm tra lại trong Quản lý người dùng", 409);
 }
 
 export async function POST(req: Request) {

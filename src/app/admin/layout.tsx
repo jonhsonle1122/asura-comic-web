@@ -50,6 +50,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           users: d.users as AppUser[],
           transactions: d.transactions as Transaction[],
           mailLogs: d.mailLogs as MailLog[],
+          premium: (d.premium as typeof s.premium) ?? s.premium,
         }));
       })
       .catch((e) => {

@@ -62,6 +62,8 @@ export interface Transaction {
   userName: string;
   comicTitle: string;
   amount: number; // VND
+  amountXu?: number; // xu nạp/trừ (flow Premium)
+  transferCode?: string; // nội dung chuyển khoản NAPXU-… (payments.gateway_ref)
   type: "unlock" | "topup" | "withdraw";
   status: "done" | "pending" | "rejected";
   createdAt: string;

@@ -31,7 +31,14 @@ export interface StoreState {
   myRatings: Record<string, number>; // comicId -> sao 1-5
   reactions: Record<string, string>; // chapterKey -> emoji
   reactionCounts: Record<string, Record<string, number>>;
-  unlocked: string[]; // chapterKey đã mở khóa Premium
+  // Cấu hình Premium admin đang dùng (nạp từ /api/admin/data trong khu admin)
+  premium: {
+    priceXu: number;
+    packages: { amountVnd: number; xu: number }[];
+    bankBin: string;
+    bankAccount: string;
+    bankHolder: string;
+  } | null;
   // "seed" = đang chờ Supabase; "unavailable" = đã thử mà không lấy được, giữ seed.
   source: "seed" | "supabase" | "unavailable";
 }
@@ -52,7 +59,7 @@ const seedState: StoreState = {
   myRatings: {},
   reactions: {},
   reactionCounts: {},
-  unlocked: [],
+  premium: null,
   source: "seed",
 };
 

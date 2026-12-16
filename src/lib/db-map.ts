@@ -51,6 +51,8 @@ export const mapUser = (r: Row): AppUser => ({
 export const mapTransaction = (r: Row): Transaction => ({
   id: s(r.id), userName: s(r.user_name, "—"), comicTitle: s(r.comic_title, "—"),
   amount: n(r.amount_vnd),
+  amountXu: n(r.amount_xu),
+  transferCode: r.gateway_ref ? s(r.gateway_ref) : undefined,
   type: (s(r.type, "unlock") as Transaction["type"]),
   status: (s(r.status, "pending") as Transaction["status"]),
   createdAt: date10(r.created_at),

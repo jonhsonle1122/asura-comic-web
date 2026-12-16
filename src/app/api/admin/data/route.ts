@@ -6,6 +6,7 @@ import {
   mapAnnouncement, mapAuthor, mapCategory, mapChapter, mapComic,
   mapMailLog, mapTransaction, mapUser,
 } from "@/lib/db-map";
+import { getPremiumConfig } from "@/lib/premium";
 
 export const dynamic = "force-dynamic";
 
@@ -46,8 +47,19 @@ export async function GET(req: Request) {
     );
   }
 
+  const premium = await getPremiumConfig(sb).catch(() => null);
+
   return NextResponse.json({
     ok: true,
+    premium: premium
+      ? {
+          priceXu: premium.priceXu,
+          packages: premium.packages,
+          bankBin: premium.bank?.bin ?? "",
+          bankAccount: premium.bank?.account ?? "",
+          bankHolder: premium.bank?.holder ?? "",
+        }
+      : null,
     comics: (comics.data ?? []).map(mapComic),
     chapters: (chapters.data ?? []).map(mapChapter),
     authors: (authors.data ?? []).map(mapAuthor),

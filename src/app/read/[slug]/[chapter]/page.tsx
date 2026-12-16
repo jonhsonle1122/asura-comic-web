@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use, useEffect, useMemo, useState } from "react";
 import { panelLines } from "@/lib/seed";
 import { uid, useStore } from "@/lib/store";
+import { authApi, useAuth } from "@/lib/auth";
 import { publicApi } from "@/lib/admin-api";
 import type { CommentItem } from "@/lib/types";
 
@@ -18,6 +19,15 @@ export default function ReaderPage({
   const { slug, chapter: chapterParam } = use(params);
   const chapterNumber = Number(chapterParam);
   const { state, setState, toast } = useStore();
+  const { ready: authReady, profile, unlockedChapterIds, accessToken, refreshMe } = useAuth();
+  const [priceXu, setPriceXu] = useState(10);
+  const [unlocking, setUnlocking] = useState(false);
+  useEffect(() => {
+    fetch("/api/premium-config")
+      .then((r) => r.json())
+      .then((j) => { if (Number(j.priceXu) > 0) setPriceXu(Number(j.priceXu)); })
+      .catch(() => {});
+  }, []);
   const [showControls, setShowControls] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [width, setWidth] = useState<"narrow" | "medium" | "wide" | "full">("medium");
@@ -44,17 +54,21 @@ export default function ReaderPage({
   const internalChapterId = chapter?.id;
   const premiumLocked =
     Boolean(chapter?.isPremium) &&
-    !state.unlocked.includes(`${slug}:${chapterNumber}`);
+    !(internalChapterId && unlockedChapterIds.includes(internalChapterId));
   useEffect(() => {
-    if (!internalChapterId || premiumLocked) return;
+    if (!internalChapterId || premiumLocked || !authReady) return;
     let cancelled = false;
     setRealPages(null);
     setPagesError(null);
     (async () => {
       try {
         // Ưu tiên trang đã lưu tại web (trình sửa trang trong admin).
+        const authHeaders: Record<string, string> = accessToken
+          ? { Authorization: `Bearer ${accessToken}` }
+          : {};
         const storedRes = await fetch(
           `/api/chapter-pages?internalChapterId=${encodeURIComponent(internalChapterId)}`,
+          { headers: authHeaders },
         );
         const stored = await storedRes.json().catch(() => ({ pages: [] }));
         if (cancelled) return;
@@ -65,6 +79,7 @@ export default function ReaderPage({
         if (!mangadexChapterId) return; // chương mẫu: giữ panel tự vẽ
         const res = await fetch(
           `/api/chapter-pages?chapterId=${encodeURIComponent(mangadexChapterId)}`,
+          { headers: authHeaders },
         );
         const j = await res.json();
         if (!res.ok) throw new Error(j.error ?? `Lỗi ${res.status}`);
@@ -74,7 +89,7 @@ export default function ReaderPage({
       }
     })();
     return () => { cancelled = true; };
-  }, [internalChapterId, mangadexChapterId, premiumLocked, pagesRetry]);
+  }, [internalChapterId, mangadexChapterId, premiumLocked, pagesRetry, authReady, accessToken]);
   const chapterKey = `${slug}:${chapterNumber}`;
 
   // Nạp bình luận + reaction thật của chương này từ database.
@@ -107,7 +122,7 @@ export default function ReaderPage({
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapterKey, state.source]);
-  const locked = Boolean(chapter?.isPremium) && !state.unlocked.includes(chapterKey);
+  const locked = premiumLocked;
 
   // Ghi lịch sử đọc
   useEffect(() => {
@@ -349,28 +364,69 @@ export default function ReaderPage({
           <h1 className="mt-4 text-2xl font-black">Chương Premium</h1>
           <p className="mt-2 text-purple-200/70">
             Chương {chapterNumber} của “{comic.title}” đang khóa Premium.
-            Mở khóa bằng 5.000đ (bản demo: bấm nút dưới là mở ngay, không trừ tiền thật).
+            Mở khóa tốn <b className="text-amber-300">{priceXu} xu</b>, mở rồi
+            đọc vĩnh viễn trên mọi máy.
           </p>
-          <button
-            className="mt-5 rounded-lg bg-amber-500 px-6 py-3 font-bold text-black hover:bg-amber-400"
-            onClick={() => {
-              setState((s) => ({
-                ...s,
-                unlocked: [...s.unlocked, chapterKey],
-                transactions: [
-                  {
-                    id: uid("tx"), userName: "Bạn", comicTitle: comic.title,
-                    amount: 5000, type: "unlock" as const, status: "done" as const,
-                    createdAt: new Date().toISOString().slice(0, 10),
-                  },
-                  ...s.transactions,
-                ],
-              }));
-              toast("Đã mở khóa chương Premium");
-            }}
-          >
-            Mở khóa chương này
-          </button>
+          {!authReady ? (
+            <p className="mt-5 text-sm text-purple-200/60">Đang kiểm tra đăng nhập…</p>
+          ) : !profile ? (
+            <div className="mt-5 space-y-3">
+              <Link
+                href="/login"
+                className="inline-block rounded-lg bg-amber-500 px-6 py-3 font-bold text-black hover:bg-amber-400"
+              >
+                Đăng nhập để mở khóa
+              </Link>
+              <p className="text-sm text-purple-200/60">
+                Chưa có tài khoản?{" "}
+                <Link href="/register" className="text-purple-300 underline">Đăng ký</Link>
+              </p>
+            </div>
+          ) : (
+            <div className="mt-5 space-y-3">
+              <p className="text-sm text-purple-200/70">
+                Số dư của bạn:{" "}
+                <b className="text-amber-300">
+                  🪙 {profile.balanceXu.toLocaleString("vi-VN")} xu
+                </b>
+              </p>
+              <button
+                className="rounded-lg bg-amber-500 px-6 py-3 font-bold text-black hover:bg-amber-400 disabled:opacity-60"
+                disabled={unlocking}
+                onClick={async () => {
+                  if (!accessToken || !internalChapterId) return;
+                  setUnlocking(true);
+                  try {
+                    const r = await authApi<{ balanceXu: number }>(
+                      "/api/unlock", accessToken,
+                      { method: "POST", body: JSON.stringify({ chapterId: internalChapterId }) },
+                    );
+                    await refreshMe();
+                    toast(`Đã mở khóa chương ${chapterNumber}, còn ${r.balanceXu.toLocaleString("vi-VN")} xu`);
+                  } catch (e) {
+                    const err = e as Error & { status?: number };
+                    if (err.status === 402) {
+                      toast("Không đủ xu, nạp thêm để mở khóa chương này", "warning");
+                    } else {
+                      toast(err.message || "Lỗi mở khóa chương", "error");
+                    }
+                  } finally {
+                    setUnlocking(false);
+                  }
+                }}
+              >
+                {unlocking ? "Đang mở khóa…" : `Mở khóa bằng ${priceXu} xu`}
+              </button>
+              {profile.balanceXu < priceXu && (
+                <p className="text-sm text-purple-200/60">
+                  Chưa đủ xu?{" "}
+                  <Link href="/wallet" className="text-amber-300 underline">
+                    Nạp xu tại Ví xu
+                  </Link>
+                </p>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <>

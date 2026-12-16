@@ -124,6 +124,7 @@ create table if not exists public.chapter_unlocks (
   user_id uuid not null references public.profiles (id) on delete cascade,
   chapter_id text not null references public.chapters (id) on delete cascade,
   amount_vnd bigint not null default 0,
+  amount_xu bigint not null default 0,   -- xu đã trừ khi mở khóa (flow Premium)
   created_at timestamptz not null default now(),
   primary key (user_id, chapter_id)
 );
@@ -134,6 +135,7 @@ create table if not exists public.payments (
   user_name text,
   comic_title text,
   amount_vnd bigint not null,
+  amount_xu bigint not null default 0,   -- xu nạp/trừ (flow Premium)
   type text not null check (type in ('unlock', 'topup', 'withdraw')),
   status text not null default 'pending' check (status in ('done', 'pending', 'rejected')),
   gateway_ref text unique,               -- mã giao dịch cổng thanh toán (chống cộng trùng)
@@ -290,7 +292,10 @@ create policy chat_public_read on public.chat_messages for select using (true);
 drop policy if exists settings_public_read on public.settings;
 create policy settings_public_read on public.settings
   for select using (
-    key in ('revenue_split', 'premium_chapter_price_vnd')
+    key in (
+      'revenue_split', 'premium_chapter_price_vnd',
+      'premium_chapter_price_xu', 'topup_packages'
+    )
     or public.is_admin()
   );
 

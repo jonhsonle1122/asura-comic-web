@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
 import { rankSearch, type ScoredComic, type SearchableComic } from "@/lib/search-core";
 import Cover from "./Cover";
 
@@ -17,6 +18,7 @@ const SAMPLE_QUERIES = [
 
 export default function Header() {
   const { state } = useStore();
+  const { ready: authReady, profile, signOut } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -158,6 +160,26 @@ export default function Header() {
             <Link href="/bookmarks" className="hidden rounded-lg border border-purple-400/40 px-3 py-2 text-sm hover:bg-purple-600/30 sm:block">
               Bookmarks
             </Link>
+            {authReady && profile ? (
+              <>
+                <Link href="/wallet" className="rounded-lg border border-amber-400/50 px-3 py-2 text-sm font-semibold text-amber-300 hover:bg-amber-400/15">
+                  🪙 {profile.balanceXu.toLocaleString("vi-VN")} xu
+                </Link>
+                <span className="hidden max-w-32 truncate text-sm text-purple-100/85 lg:block" title={profile.email}>
+                  {profile.displayName || profile.email}
+                </span>
+                <button
+                  onClick={() => void signOut()}
+                  className="rounded-lg border border-purple-400/40 px-3 py-2 text-sm hover:bg-purple-600/30"
+                >
+                  Đăng xuất
+                </button>
+              </>
+            ) : (
+              <Link href="/login" className="rounded-lg border border-purple-400/40 px-3 py-2 text-sm hover:bg-purple-600/30">
+                Đăng nhập
+              </Link>
+            )}
             <Link href="/admin" className="rounded-lg bg-purple-600 px-3 py-2 text-sm font-semibold hover:bg-purple-500">
               Admin
             </Link>
