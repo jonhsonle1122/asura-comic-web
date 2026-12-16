@@ -5,6 +5,7 @@ import { uid, useStore } from "@/lib/store";
 import { adminMutate } from "@/lib/admin-api";
 import { AdminTitle, Panel, btnCls, btnDanger, btnGhost, inputCls } from "@/components/admin-ui";
 import type { Comic } from "@/lib/types";
+import { AiSummaryPanel } from "@/components/ai-summary-panel";
 
 const slugify = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -14,6 +15,7 @@ export default function AdminComicsPage() {
   const { state, setState, toast } = useStore();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Comic | null>(null);
+  const [aiComic, setAiComic] = useState<Comic | null>(null);
   const [form, setForm] = useState({ title: "", authorId: "", categoryId: "", synopsis: "", hue: 262 });
 
   const list = useMemo(
@@ -140,6 +142,24 @@ export default function AdminComicsPage() {
         </div>
       </Panel>
 
+      {aiComic && (
+        <AiSummaryPanel
+          key={aiComic.id}
+          comicId={aiComic.id}
+          title={aiComic.title}
+          currentSynopsis={aiComic.synopsis}
+          onSaved={(text) => {
+            setState((s) => ({
+              ...s,
+              comics: s.comics.map((c) =>
+                c.id === aiComic.id ? { ...c, synopsis: text } : c),
+            }));
+            setAiComic({ ...aiComic, synopsis: text });
+          }}
+          onClose={() => setAiComic(null)}
+        />
+      )}
+
       <Panel>
         <input className={`${inputCls} mb-3 w-full`} placeholder="Tìm truyện…"
           value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -175,6 +195,10 @@ export default function AdminComicsPage() {
                           Hiện lại
                         </button>
                       )}
+                      <button className={btnGhost} onClick={() => {
+                        setAiComic(c);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}>🤖 AI tóm tắt</button>
                       <button className={btnDanger} onClick={() => remove(c)}>Xóa</button>
                     </div>
                   </td>

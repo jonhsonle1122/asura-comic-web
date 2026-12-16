@@ -300,3 +300,21 @@ supabase/
   Gemini (miễn phí hào phóng hơn); OpenRouter dành cho tính năng AI chữ
   sau này (tóm tắt, gắn thẻ...) qua `chatCompletion()` trong
   `src/lib/openrouter.ts`.
+
+## AI tóm tắt truyện (16/12/2026)
+
+- **Admin → Quản lý truyện → nút "🤖 AI tóm tắt"** ở mỗi truyện (trang
+  cào truyện cũng có nút "AI tóm tắt truyện vừa cào" sau khi cào xong):
+  mở panel là AI viết nháp ngay bằng OpenRouter (khóa + model đã chọn ở
+  Cài đặt AI) — tóm tắt tiếng Việt 120–200 chữ không spoil kết, kèm
+  câu hook ≤20 chữ và 3–6 thể loại/từ khóa gợi ý dạng chip (chỉ tham
+  khảo, không tự gắn thể loại).
+- `POST /api/admin/ai-summary {comicId}` chỉ trả bản nháp, **không ghi
+  database**. Admin sửa nháp trong textarea rồi bấm "Lưu tóm tắt này"
+  mới ghi vào `comics.synopsis` qua mutate `comic.update`; "Viết lại"
+  gọi AI lần nữa (mỗi lần tốn 1 lượt OpenRouter — gói free 50 lượt/ngày
+  với model `:free`, hết lượt báo lỗi 429 rõ ràng; chưa dán khóa thì
+  nhắc vào Admin → Cài đặt AI).
+- Lưu xong panel hiện nút **"Tạo lại embedding cho kho truyện"**
+  (`POST /api/admin/embeddings`): nên bấm vì embedding cũ dựa trên mô
+  tả cũ, tạo lại để tìm kiếm theo nghĩa + gợi ý cập nhật tóm tắt mới.

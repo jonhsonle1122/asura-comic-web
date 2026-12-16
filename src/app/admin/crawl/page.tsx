@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AdminTitle, Panel, btnCls, btnGhost, inputCls } from "@/components/admin-ui";
+import { AiSummaryPanel } from "@/components/ai-summary-panel";
 
 interface SearchResult {
   mangadexId: string;
@@ -14,6 +15,7 @@ interface SearchResult {
 }
 
 interface ImportResult {
+  comicId: string;
   comicSlug: string;
   title: string;
   chaptersAdded: number;
@@ -34,6 +36,7 @@ export default function AdminCrawlPage() {
   const [embedding, setEmbedding] = useState(false);
   const [embeddingMsg, setEmbeddingMsg] = useState<string | null>(null);
   const [embeddingError, setEmbeddingError] = useState<string | null>(null);
+  const [showAiSummary, setShowAiSummary] = useState(false);
 
   const createEmbeddings = async (force = false) => {
     if (embedding) return;
@@ -84,6 +87,7 @@ export default function AdminCrawlPage() {
     setImportingId(r.mangadexId);
     setError(null);
     setImported(null);
+    setShowAiSummary(false);
     setLog([`Đang cào “${r.title}” từ MangaDex… (tối đa ${maxChapters} chương, có thể mất ~30 giây)`]);
     try {
       const res = await fetch("/api/admin/crawl/import", {
@@ -234,6 +238,14 @@ export default function AdminCrawlPage() {
               <Link href={`/comic/${imported.comicSlug}`} className="font-semibold text-emerald-300 underline">
                 Xem truyện →
               </Link>
+              {!showAiSummary && (
+                <button
+                  className={`${btnCls} ml-3`}
+                  onClick={() => setShowAiSummary(true)}
+                >
+                  🤖 AI tóm tắt truyện vừa cào
+                </button>
+              )}
             </div>
           )}
           <pre className="whitespace-pre-wrap rounded-lg bg-black/50 p-4 font-mono text-sm text-emerald-300">
@@ -245,10 +257,20 @@ export default function AdminCrawlPage() {
               Muốn lấy tiếp các chương sau cần nâng giới hạn hoặc chạy nhiều đợt — xem README.
             </p>
           )}
-          <button className={`${btnGhost} mt-3`} onClick={() => { setLog([]); setImported(null); }}>
+          <button className={`${btnGhost} mt-3`} onClick={() => { setLog([]); setImported(null); setShowAiSummary(false); }}>
             Xóa log
           </button>
         </Panel>
+      )}
+
+      {imported && showAiSummary && (
+        <AiSummaryPanel
+          key={imported.comicId}
+          comicId={imported.comicId}
+          title={imported.title}
+          currentSynopsis=""
+          onClose={() => setShowAiSummary(false)}
+        />
       )}
     </div>
   );
