@@ -77,6 +77,11 @@ export default function ReaderPage({
   }, [state.comments, chapterKey, sort]);
 
   if (!comic || !chapter) {
+    // Dữ liệu Supabase chưa về (còn seed) thì đây là trạng thái chờ,
+    // không phải chương không tồn tại — chương cào thật chỉ có ở Supabase.
+    if (state.source === "seed") {
+      return <p className="py-16 text-center text-purple-200/70">Đang tải chương…</p>;
+    }
     return <p className="py-16 text-center text-purple-200/70">Không tìm thấy chương.</p>;
   }
 

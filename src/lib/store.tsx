@@ -31,7 +31,8 @@ export interface StoreState {
   reactions: Record<string, string>; // chapterKey -> emoji
   reactionCounts: Record<string, Record<string, number>>;
   unlocked: string[]; // chapterKey đã mở khóa Premium
-  source: "seed" | "supabase";
+  // "seed" = đang chờ Supabase; "unavailable" = đã thử mà không lấy được, giữ seed.
+  source: "seed" | "supabase" | "unavailable";
 }
 
 const seedState: StoreState = {
@@ -109,9 +110,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (raw) setStateRaw({ ...seedState, ...JSON.parse(raw) });
     } catch { /* ignore */ }
 
-    if (!hasSupabase) return;
+    const markUnavailable = () =>
+      setStateRaw((prev) =>
+        prev.source === "seed" ? { ...prev, source: "unavailable" } : prev,
+      );
+    if (!hasSupabase) { markUnavailable(); return; }
     const sb = getSupabase();
-    if (!sb) return;
+    if (!sb) { markUnavailable(); return; }
     (async () => {
       try {
         const [comics, chapters, categories, authors] = await Promise.all([
@@ -120,7 +125,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           sb.from("categories").select("*"),
           sb.from("authors").select("*"),
         ]);
-        if (comics.error || !comics.data?.length) return; // giữ seed
+        if (comics.error || !comics.data?.length) { markUnavailable(); return; } // giữ seed
         setStateRaw((prev) => ({
           ...prev,
           source: "supabase",
@@ -156,7 +161,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               }))
             : prev.authors,
         }));
-      } catch { /* giữ seed */ }
+      } catch { markUnavailable(); /* giữ seed */ }
     })();
   }, []);
 

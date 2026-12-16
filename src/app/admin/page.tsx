@@ -38,7 +38,7 @@ export default function AdminDashboard() {
         <h2 className="mb-3 font-bold">Lượt đọc 7 ngày gần nhất (nghìn)</h2>
         <div className="flex h-36 items-end gap-3">
           {week.map((v, i) => (
-            <div key={i} className="flex flex-1 flex-col items-center gap-1">
+            <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
               <span className="text-xs text-purple-200/60">{v}k</span>
               <div
                 className="w-full rounded-t bg-gradient-to-t from-purple-800 to-purple-400"

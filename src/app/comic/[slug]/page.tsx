@@ -25,6 +25,11 @@ export default function ComicDetailPage({
   }, [state.chapters, comic, chapterQuery, desc]);
 
   if (!comic || (comic.status !== "ongoing" && comic.status !== "completed")) {
+    // Dữ liệu Supabase chưa về (còn seed) thì đây là trạng thái chờ,
+    // không phải truyện không tồn tại — truyện cào thật chỉ có ở Supabase.
+    if (!comic && state.source === "seed") {
+      return <p className="py-16 text-center text-purple-200/70">Đang tải truyện…</p>;
+    }
     return <p className="py-16 text-center text-purple-200/70">Không tìm thấy truyện.</p>;
   }
 
