@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  getServiceClient, isAdminRequest, MISSING_SERVICE_KEY_MSG,
+  adminRole, getServiceClient, MISSING_SERVICE_KEY_MSG,
 } from "@/lib/supabase-admin";
 import {
   mapAnnouncement, mapAuthor, mapCategory, mapChapter, mapComic,
@@ -16,9 +16,11 @@ export const dynamic = "force-dynamic";
  * không đọc được. Chỉ khi có cookie admin hợp lệ.
  */
 export async function GET(req: Request) {
-  if (!(await isAdminRequest(req))) {
+  const role = await adminRole(req);
+  if (!role) {
     return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
   }
+  const demo = role === "demo";
   const sb = getServiceClient();
   if (!sb) {
     return NextResponse.json({ error: MISSING_SERVICE_KEY_MSG }, { status: 500 });
@@ -51,13 +53,15 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     ok: true,
+    role,
     premium: premium
       ? {
           priceXu: premium.priceXu,
           packages: premium.packages,
-          bankBin: premium.bank?.bin ?? "",
-          bankAccount: premium.bank?.account ?? "",
-          bankHolder: premium.bank?.holder ?? "",
+          // Phiên demo không thấy thông tin ngân hàng nhận tiền.
+          bankBin: demo ? "" : premium.bank?.bin ?? "",
+          bankAccount: demo ? "" : premium.bank?.account ?? "",
+          bankHolder: demo ? "" : premium.bank?.holder ?? "",
         }
       : null,
     comics: (comics.data ?? []).map(mapComic),
@@ -65,7 +69,10 @@ export async function GET(req: Request) {
     authors: (authors.data ?? []).map(mapAuthor),
     categories: (categories.data ?? []).map(mapCategory),
     announcements: (announcements.data ?? []).map(mapAnnouncement),
-    users: (users.data ?? []).map(mapUser),
+    // Phiên demo không thấy email độc giả thật.
+    users: (users.data ?? []).map(mapUser).map((u) =>
+      demo ? { ...u, email: u.email ? "•••@•••" : u.email } : u,
+    ),
     transactions: (payments.data ?? []).map(mapTransaction),
     revenues: revenues.data ?? [],
     mailLogs: (mailLogs.data ?? []).map(mapMailLog),

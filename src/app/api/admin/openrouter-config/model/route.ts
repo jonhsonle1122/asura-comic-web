@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  getServiceClient, isAdminRequest, MISSING_SERVICE_KEY_MSG,
+  getServiceClient, adminWriteGuard, MISSING_SERVICE_KEY_MSG,
 } from "@/lib/supabase-admin";
 import {
   OPENROUTER_MODEL_SETTING, fetchOpenRouterModels, invalidateOpenRouterCache,
@@ -11,9 +11,8 @@ export const dynamic = "force-dynamic";
 
 /** Lưu model OpenRouter admin đã chọn vào settings.openrouter_model. */
 export async function POST(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const model = typeof body.model === "string" ? body.model.trim() : "";
   if (!model || /\s/.test(model) || model.length > 200) {

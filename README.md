@@ -26,6 +26,15 @@ báo thành công giả.
 Khu quản trị: vào `/admin`, mật khẩu mặc định chạy thử là `admin123`
 (lấy từ biến môi trường `ADMIN_PASSWORD` — **bắt buộc đổi khi vận hành thật**).
 
+**Tài khoản demo admin chỉ xem** (tùy chọn): đặt thêm biến môi trường
+`ADMIN_DEMO_PASSWORD` rồi redeploy — ai đăng nhập `/admin` bằng mật khẩu
+này xem được toàn bộ khu quản trị (dashboard, tool cào, doanh thu, cài đặt
+AI…) nhưng server chặn mọi thao tác ghi/sửa/xóa/gửi mail bằng lỗi 403
+"Tài khoản demo chỉ xem, không sửa được dữ liệu"; thông tin ngân hàng và
+email độc giả cũng được che, khóa AI chỉ hiện 4 ký tự cuối như thường.
+Hợp để đăng kèm bài bán source code cho khách test admin. Để trống biến
+này là tắt demo; đừng đặt trùng `ADMIN_PASSWORD`.
+
 ## Tính năng đã dựng
 
 **Phía người dùng**

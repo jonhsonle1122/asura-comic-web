@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   getServiceClient,
-  isAdminRequest,
+  adminWriteGuard,
   MISSING_SERVICE_KEY_MSG,
 } from "@/lib/supabase-admin";
 import {
@@ -25,9 +25,8 @@ const MAX_PAGES = 120;
  * Sau bước này chương tự lưu tại web và sửa được từng trang.
  */
 export async function POST(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   const sb = getServiceClient();
   if (!sb) {
     return NextResponse.json({ error: MISSING_SERVICE_KEY_MSG }, { status: 500 });

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  getServiceClient, isAdminRequest, MISSING_SERVICE_KEY_MSG,
+  getServiceClient, adminWriteGuard, MISSING_SERVICE_KEY_MSG,
 } from "@/lib/supabase-admin";
 import { mapChapter, mapComic, mapMailLog } from "@/lib/db-map";
 
@@ -424,9 +424,8 @@ async function decideTopup(
 }
 
 export async function POST(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   const sb = getServiceClient();
   if (!sb) {
     return NextResponse.json({ error: MISSING_SERVICE_KEY_MSG }, { status: 500 });

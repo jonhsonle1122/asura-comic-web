@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  getServiceClient, isAdminRequest, MISSING_SERVICE_KEY_MSG,
+  getServiceClient, adminWriteGuard, MISSING_SERVICE_KEY_MSG,
 } from "@/lib/supabase-admin";
 import {
   embedTexts, hasGeminiKey, MISSING_GEMINI_KEY_MSG,
@@ -21,9 +21,8 @@ const BATCH_LIMIT = 100;
  * (force=true nhúng lại toàn bộ). Tối đa 100 truyện/lần gọi.
  */
 export async function POST(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   if (!(await hasGeminiKey())) {
     return NextResponse.json({ error: MISSING_GEMINI_KEY_MSG }, { status: 500 });
   }

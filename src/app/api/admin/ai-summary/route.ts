@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  getServiceClient, isAdminRequest, MISSING_SERVICE_KEY_MSG,
+  getServiceClient, adminWriteGuard, MISSING_SERVICE_KEY_MSG,
 } from "@/lib/supabase-admin";
 import {
   chatCompletion, resolveOpenRouterKey, MISSING_OPENROUTER_KEY_MSG,
@@ -57,9 +57,8 @@ function parseDraft(text: string): AiDraft {
 }
 
 export async function POST(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   // Kiểm khóa AI trước để thiếu khóa thì hướng dẫn đúng chỗ dán khóa.
   const { key } = await resolveOpenRouterKey();
   if (!key) {

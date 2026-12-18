@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
 import { coverUrlOf, pickDescription, pickTitle, searchManga } from "@/lib/mangadex";
-import { isAdminRequest } from "@/lib/supabase-admin";
+import { adminWriteGuard } from "@/lib/supabase-admin";
 
 export const dynamic = "force-dynamic";
 
 /** POST /api/admin/crawl/search {keyword} — tìm truyện trên MangaDex (có bản dịch vi). */
 export async function POST(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   const { keyword } = await req.json().catch(() => ({ keyword: "" }));
   const kw = String(keyword ?? "").trim();
   if (!kw) {

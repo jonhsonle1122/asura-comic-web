@@ -28,6 +28,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { state, setState } = useStore();
   const [adminError, setAdminError] = useState<string | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
   const loadedAdmin = useRef(false);
 
   // Vào khu admin: nạp dữ liệu thật từ /api/admin/data (service role) để
@@ -39,6 +40,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     fetchAdminData()
       .then((d) => {
         setAdminError(null);
+        setDemoMode(d.role === "demo");
         setState((s) => ({
           ...s,
           source: "supabase",
@@ -105,6 +107,15 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </button>
       </aside>
       <section className="min-w-0">
+        {demoMode && (
+          <div className="mb-4 rounded-xl border border-amber-500/50 bg-amber-500/15 p-4 text-sm text-amber-200">
+            <div className="font-bold">👀 Đang xem bằng tài khoản demo — chỉ xem</div>
+            <p className="mt-1 text-amber-200/80">
+              Bạn xem được toàn bộ khu quản trị; mọi thao tác sửa/xóa/gửi sẽ bị
+              máy chủ chặn để không ảnh hưởng dữ liệu thật.
+            </p>
+          </div>
+        )}
         {adminError && (
           <div className="mb-4 rounded-xl border border-red-500/50 bg-red-500/15 p-4 text-sm text-red-200">
             <div className="font-bold">⚠️ Khu admin chưa ghi được vào database</div>

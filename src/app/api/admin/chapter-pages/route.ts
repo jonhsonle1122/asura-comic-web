@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  adminRole,
+  DEMO_READONLY_MSG,
   getServiceClient,
-  isAdminRequest,
   MISSING_SERVICE_KEY_MSG,
 } from "@/lib/supabase-admin";
 import {
@@ -20,15 +21,23 @@ export const maxDuration = 60;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 100;
 
+/** write=true: chỉ admin thật; phiên demo chỉ xem bị chặn 403. */
 async function guard(
   req: Request,
+  write = false,
 ): Promise<{ sb: SupabaseClient } | { res: NextResponse }> {
-  if (!(await isAdminRequest(req))) {
+  const role = await adminRole(req);
+  if (!role) {
     return {
       res: NextResponse.json(
         { error: "Chưa đăng nhập admin" },
         { status: 401 },
       ),
+    };
+  }
+  if (write && role === "demo") {
+    return {
+      res: NextResponse.json({ error: DEMO_READONLY_MSG }, { status: 403 }),
     };
   }
   const sb = getServiceClient();
@@ -68,7 +77,7 @@ export async function GET(req: Request) {
  * Upload ảnh trang lên bucket, nối tiếp cuối danh sách trang đã lưu.
  */
 export async function POST(req: Request) {
-  const g = await guard(req);
+  const g = await guard(req, true);
   if ("res" in g) return g.res;
   try {
     const form = await req.formData();
@@ -146,7 +155,7 @@ export async function POST(req: Request) {
 
 /** DELETE /api/admin/chapter-pages {pageId} — xóa 1 trang + file, đánh số lại. */
 export async function DELETE(req: Request) {
-  const g = await guard(req);
+  const g = await guard(req, true);
   if ("res" in g) return g.res;
   try {
     const body = (await req.json().catch(() => ({}))) as { pageId?: string };

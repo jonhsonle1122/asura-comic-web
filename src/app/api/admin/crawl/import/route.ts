@@ -4,7 +4,7 @@ import {
   pickDescription, pickTitle, sleep, slugify,
 } from "@/lib/mangadex";
 import {
-  getServiceClient, isAdminRequest, MISSING_SERVICE_KEY_MSG,
+  getServiceClient, adminWriteGuard, MISSING_SERVICE_KEY_MSG,
 } from "@/lib/supabase-admin";
 
 export const dynamic = "force-dynamic";
@@ -19,9 +19,8 @@ const MAX_CHAPTERS_CAP = 50;
  * URL ảnh at-home hết hạn ~15 phút — trang đọc lấy ảnh tươi khi đọc.
  */
 export async function POST(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   const body = await req.json().catch(() => ({}));
   const mangadexId = String(body.mangadexId ?? "").trim();
   if (!/^[0-9a-f-]{36}$/i.test(mangadexId)) {

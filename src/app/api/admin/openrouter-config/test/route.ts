@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAdminRequest } from "@/lib/supabase-admin";
+import { adminWriteGuard } from "@/lib/supabase-admin";
 import {
   MISSING_OPENROUTER_KEY_MSG, openRouterStatus, resolveOpenRouterKey,
   testOpenRouterKey,
@@ -9,9 +9,8 @@ export const dynamic = "force-dynamic";
 
 /** Test khóa OpenRouter đang hiệu lực (database → env). */
 export async function POST(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   const { key } = await resolveOpenRouterKey(true);
   if (!key) {
     return NextResponse.json({ error: MISSING_OPENROUTER_KEY_MSG }, { status: 400 });

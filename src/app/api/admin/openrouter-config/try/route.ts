@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAdminRequest } from "@/lib/supabase-admin";
+import { adminWriteGuard } from "@/lib/supabase-admin";
 import { chatCompletion } from "@/lib/openrouter";
 
 export const dynamic = "force-dynamic";
@@ -7,9 +7,8 @@ export const maxDuration = 60;
 
 /** Thử model đã chọn bằng một câu chào ngắn qua khóa đã lưu. */
 export async function POST(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const model =
     typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined;

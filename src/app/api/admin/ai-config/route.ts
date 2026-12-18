@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
-  getServiceClient, isAdminRequest, MISSING_SERVICE_KEY_MSG,
+  adminWriteGuard, getServiceClient, isAdminRequest,
+  MISSING_SERVICE_KEY_MSG,
 } from "@/lib/supabase-admin";
 import {
   GEMINI_KEY_SETTING, geminiKeyStatus, invalidateGeminiKeyCache,
@@ -24,9 +25,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
   if (!apiKey || /\s/.test(apiKey) || apiKey.length < 20 || apiKey.length > 200) {
@@ -65,9 +65,8 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   const sb = getServiceClient();
   if (!sb) {
     return NextResponse.json({ error: MISSING_SERVICE_KEY_MSG }, { status: 500 });

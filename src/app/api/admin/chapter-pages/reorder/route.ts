@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   getServiceClient,
-  isAdminRequest,
+  adminWriteGuard,
   MISSING_SERVICE_KEY_MSG,
 } from "@/lib/supabase-admin";
 import { listStoredPages, renumberPages } from "@/lib/chapter-pages";
@@ -13,9 +13,8 @@ export const dynamic = "force-dynamic";
  * Đặt thứ tự trang đúng mảng gửi lên; validate đủ và đúng tập trang.
  */
 export async function POST(req: Request) {
-  if (!(await isAdminRequest(req))) {
-    return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
-  }
+  const blocked = await adminWriteGuard(req);
+  if (blocked) return blocked;
   const sb = getServiceClient();
   if (!sb) {
     return NextResponse.json({ error: MISSING_SERVICE_KEY_MSG }, { status: 500 });

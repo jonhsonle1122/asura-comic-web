@@ -1,5 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { ADMIN_COOKIE, adminToken } from "./admin-auth";
+import { NextResponse } from "next/server";
+import {
+  ADMIN_COOKIE, adminRoleFromCookie, type AdminRole,
+} from "./admin-auth";
 
 /**
  * Client Supabase phía server bằng service role key — bỏ qua RLS,
@@ -18,14 +21,39 @@ export const MISSING_SERVICE_KEY_MSG =
   "copy khóa service_role, thêm vào Vercel (Settings → Environment Variables) " +
   "với tên SUPABASE_SERVICE_ROLE_KEY rồi Redeploy. Xem README mục Tool cào truyện.";
 
-/** Kiểm tra cookie admin_session khớp adminToken(). */
-export async function isAdminRequest(req: Request): Promise<boolean> {
+/** Vai trò phiên admin từ cookie: "admin" (đầy đủ), "demo" (chỉ xem), null. */
+export async function adminRole(req: Request): Promise<AdminRole | null> {
   const cookie = req.headers.get("cookie") ?? "";
   const match = cookie
     .split(";")
     .map((c) => c.trim())
     .find((c) => c.startsWith(`${ADMIN_COOKIE}=`));
-  if (!match) return false;
+  if (!match) return null;
   const value = decodeURIComponent(match.slice(ADMIN_COOKIE.length + 1));
-  return value === (await adminToken());
+  return adminRoleFromCookie(value);
+}
+
+/** Đọc khu admin: cả admin thật lẫn phiên demo chỉ xem đều qua. */
+export async function isAdminRequest(req: Request): Promise<boolean> {
+  return (await adminRole(req)) !== null;
+}
+
+export const DEMO_READONLY_MSG =
+  "Tài khoản demo chỉ xem, không sửa được dữ liệu";
+
+/**
+ * Cổng cho MỌI thao tác ghi phía admin: trả null nếu là admin thật;
+ * trả response lỗi nếu chưa đăng nhập (401) hoặc phiên demo (403).
+ * Dùng ở đầu handler ghi: const blocked = await adminWriteGuard(req);
+ * if (blocked) return blocked;
+ */
+export async function adminWriteGuard(
+  req: Request,
+): Promise<NextResponse | null> {
+  const role = await adminRole(req);
+  if (role === "admin") return null;
+  if (role === "demo") {
+    return NextResponse.json({ error: DEMO_READONLY_MSG }, { status: 403 });
+  }
+  return NextResponse.json({ error: "Chưa đăng nhập admin" }, { status: 401 });
 }
